@@ -2,6 +2,11 @@
 const admin = document.querySelector('#admin');
 const adminList = document.querySelector('#admin-list');
 const adminForm = document.querySelector('#admin-form');
+const saveMessage = document.createElement('p');
+saveMessage.setAttribute('role','status');
+saveMessage.setAttribute('aria-atomic','true');
+adminForm.after(saveMessage);
+let saving = false;
 const companyFields = {
   status:'Statut de la fiche',registry_status:'Situation au registre',registry_checked_on:'Date de vérification',registry_source:'Lien vers le registre',siret:'SIRET',registry_id:'Identifiant étranger',name:'Nom',area:'Département ou canton',city:'Commune',cp:'Code postal',address:'Adresse',
   family:'Famille d’activité',activity:'Activité détaillée',precision:'Précision',
@@ -88,6 +93,7 @@ async function reloadAdmin(){
   document.querySelector('#admin-message').textContent=adminRows.length+' fiches.';
 }
 function openEditor(row){
+  saveMessage.textContent='';
   editing=row;
   const isCompany=adminTable==='establishments';
   const values=row?.data||row||{};
@@ -139,6 +145,13 @@ document.querySelector('#admin-table').onchange=()=>{editing=null;adminForm.repl
 admin.ontoggle=()=>{if(admin.open)reloadAdmin().catch(reportAdmin);};
 adminForm.onsubmit=async event=>{
   event.preventDefault();
+  if(saving)return;
+  saving=true;
+  const button=adminForm.querySelector('button');
+  const controls=[button,adminList,document.querySelector('#admin-new'),document.querySelector('#admin-table')];
+  controls.forEach(control=>control.disabled=true);
+  saveMessage.textContent='Enregistrement en cours…';
+  let confirmed=false;
   try {
     const values=Object.fromEntries(new FormData(adminForm));
     const published=values.published==='on';delete values.published;
@@ -168,13 +181,29 @@ adminForm.onsubmit=async event=>{
       values.expires_on ||= null;
       payload={...values,published};
     }
-    await supabase('/rest/v1/'+adminTable+(editing?'?id=eq.'+editing.id:''),payload,editing?'PATCH':'POST');
-    const savedId=editing?.id;
-    await reloadAdmin();
-    if(savedId&&adminTable==='establishments'&&adminRows.find(row=>row.id===savedId)?.data.status!==payload.data.status)
-      throw new Error('Le statut enregistré n’a pas pu être confirmé.');
-    await initialize();
-    document.querySelector('#admin-message').textContent='Enregistré.';
+    const [saved]=await supabase('/rest/v1/'+adminTable+(editing?'?id=eq.'+editing.id:''),payload,editing?'PATCH':'POST',true,'return=representation')||[];
+    if(!saved)throw new Error('Supabase n’a confirmé l’enregistrement d’aucune fiche.');
+    confirmed=true;
+    const name=saved.data?.name||saved.title;
+    const statusChanged=saved.data&&saved.data.status!==editing?.data?.status;
+    const message=statusChanged
+      ? '✓ '+name+' · Statut enregistré : '+saved.data.status+'.'
+      : '✓ '+name+' · Fiche enregistrée.';
+    editing=null;
     adminForm.replaceChildren();
-  }catch(error){reportAdmin(error);}
+    saveMessage.textContent=message;
+    saveMessage.scrollIntoView({block:'nearest'});
+    try{
+      await reloadAdmin();
+      await initialize();
+    }catch{
+      saveMessage.textContent=message+' Impossible d’actualiser la liste. Recharge la page.';
+    }
+  }catch(error){
+    if(!confirmed)saveMessage.textContent='Enregistrement non confirmé. '+error.message;
+    saveMessage.scrollIntoView({block:'nearest'});
+  }finally{
+    controls.forEach(control=>control.disabled=false);
+    saving=false;
+  }
 };
