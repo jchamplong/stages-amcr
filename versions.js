@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.5.0', date: '15 décembre 2026', changes: ['Pilote de veille en Savoie et Haute-Savoie, contrôle périodique du registre et analyse des offres soumises par les enseignants.','Indicateurs de version et de dernière mise à jour des données.']},
   {version: '1.4.4', date: '15 décembre 2026', changes: ['Correction du parcours après acceptation du mot de passe et ouverture de l’étape Authenticator.']},
   {version: '1.4.3', date: '15 décembre 2026', changes: ['Identifiant d’installation propre à Stages AMCR pour cohabiter avec Regards des roselières sur le même navigateur.']},
   {version: '1.4.2', date: '15 décembre 2026', changes: ['Affichage ou masquage du mot de passe lors de la connexion et de sa création.']},
