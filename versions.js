@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.4.3', date: '15 décembre 2026', changes: ['Identifiant d’installation propre à Stages AMCR pour cohabiter avec Regards des roselières sur le même navigateur.']},
   {version: '1.4.2', date: '15 décembre 2026', changes: ['Affichage ou masquage du mot de passe lors de la connexion et de sa création.']},
   {version: '1.4.1', date: '15 décembre 2026', changes: ['Bouton d’installation visible dans le navigateur et accès aux instructions de désinstallation depuis l’application installée.']},
   {version: '1.4.0', date: '15 décembre 2026', changes: ['Connexion avec un mot de passe, invitations et liens de réinitialisation à transmettre manuellement.','Gestion des accès enseignants protégée par un code Authenticator.']}, 
