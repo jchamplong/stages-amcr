@@ -1,5 +1,5 @@
 {
-  "id":"./", "name":"Annuaire des stages BTS AMCR", "short_name":"Stages AMCR",
+  "id":"/stages-amcr/", "name":"Annuaire des stages BTS AMCR", "short_name":"Stages AMCR",
   "lang":"fr", "start_url":"./", "scope":"./", "display":"standalone",
   "theme_color":"#123d3a", "background_color":"#f3f5ef",
   "icons":[
