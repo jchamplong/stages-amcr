@@ -14,15 +14,76 @@ const selections = {
   precision:['Adresse géocodée','Commune · approximatif','À localiser']
 };
 let adminRows=[], adminTable='establishments', editing=null;
+function missingValidation(data){
+  return [
+    [data.registry_status!=='Actif','statut actif au registre'],
+    [!data.registry_checked_on,'date de vérification'],
+    [!/^https:\/\//.test(data.registry_source||''),'lien HTTPS vers le registre'],
+    [!/^\d{14}$/.test(data.siret||'')&&!String(data.registry_id||'').trim(),'SIRET ou identifiant étranger']
+  ].filter(([missing])=>missing).map(([,label])=>label);
+}
+const adminFilters=document.createElement('fieldset');
+adminFilters.innerHTML='<legend>Filtres de validation</legend>';
+const validationFilters={};
+for(const [key,label] of Object.entries({
+  status:'Statut', completeness:'Informations de validation', area:'Département ou canton', family:'Type d’activité'
+})){
+  const wrapper=document.createElement('label');
+  wrapper.textContent=label;
+  const select=document.createElement('select');
+  select.onchange=adminOptions;
+  validationFilters[key]=select;
+  wrapper.append(select);
+  adminFilters.append(wrapper);
+}
+const adminCount=document.createElement('p');
+adminCount.setAttribute('role','status');
+adminList.parentElement.before(adminFilters,adminCount);
+function refreshFilterOptions(){
+  adminFilters.hidden=adminTable!=='establishments';
+  if(adminFilters.hidden)return;
+  const options={
+    status:selections.status.map(value=>[value,value]),
+    completeness:[['complete','Informations complètes'],['incomplete','Informations manquantes']],
+  };
+  for(const key of ['area','family']){
+    options[key]=[...new Set(adminRows.map(row=>row.data?.[key]).filter(Boolean))]
+      .sort((a,b)=>a.localeCompare(b,'fr',{numeric:true})).map(value=>[value,value]);
+  }
+  for(const [key,select] of Object.entries(validationFilters)){
+    const previous=select.value;
+    select.replaceChildren(new Option('Tous',''),...options[key].map(([value,label])=>new Option(label,value)));
+    if(options[key].some(([value])=>value===previous))select.value=previous;
+  }
+}
 function adminOptions(){
   const q=normalize(document.querySelector('#admin-query').value);
-  adminList.replaceChildren(...adminRows.filter(row=>normalize(row.data?.name||row.title).includes(q))
-   .map(row=>new Option(row.data?.name||row.title,String(row.id))));
+  const selected=adminList.value;
+  const rows=adminRows.filter(row=>{
+    if(!normalize(row.data?.name||row.title).includes(q))return false;
+    if(adminTable!=='establishments')return true;
+    const data=row.data;
+    const {status,completeness,area,family}=validationFilters;
+    return (!status.value||data.status===status.value)
+      &&(!area.value||data.area===area.value)
+      &&(!family.value||data.family===family.value)
+      &&(!completeness.value||(missingValidation(data).length?'incomplete':'complete')===completeness.value);
+  }).sort((a,b)=>(a.data?.name||a.title).localeCompare(b.data?.name||b.title,'fr'));
+  adminList.replaceChildren(...rows.map(row=>new Option(row.data
+    ? row.data.name+' · '+row.data.status+' · '+(missingValidation(row.data).length?'À compléter':'Infos complètes')
+    : row.title,String(row.id))));
+  adminList.value=selected;
+  if(editing&&!adminList.value&&!rows.some(row=>row.id===editing.id)){
+    editing=null;
+    adminForm.replaceChildren();
+  }
+  adminCount.textContent=rows.length+' résultat'+(rows.length===1?'':'s')+' sur '+adminRows.length;
 }
 async function reloadAdmin(){
   adminTable=document.querySelector('#admin-table').value;
   document.querySelector('#admin-message').textContent='Chargement…';
   adminRows=await fetchRows(adminTable,adminTable==='establishments'?'id,data,published':'*',true);
+  refreshFilterOptions();
   adminOptions();
   document.querySelector('#admin-message').textContent=adminRows.length+' fiches.';
 }
@@ -59,9 +120,13 @@ function openEditor(row){
       const retained=status.value==='Retenu';
       if(!retained)publication.checked=false;
       publication.disabled=!retained;
-      note.textContent=retained?'Confirmez l’activité AMCR et renseignez le registre avant d’enregistrer.':'La fiche sera retirée de la vue des étudiants.';
+      const missing=missingValidation(Object.fromEntries(new FormData(adminForm)));
+      note.textContent=missing.length?'Informations manquantes : '+missing.join(', ')+'.':retained?'Confirmez l’activité AMCR et renseignez le registre avant d’enregistrer.':'La fiche sera retirée de la vue des étudiants.';
     }
     status.addEventListener('change',updateStatus);
+    for(const key of ['registry_status','registry_checked_on','registry_source','siret','registry_id']){
+      adminForm.elements.namedItem(key).addEventListener('input',updateStatus);
+    }
     updateStatus();
   }
   const button=document.createElement('button');button.textContent='Enregistrer';adminForm.append(button);
@@ -89,9 +154,9 @@ adminForm.onsubmit=async event=>{
       for(const key of ['site','source'])if(values[key]&&!/^https?:\/\//i.test(values[key]))throw new Error('Utilise un lien commençant par https:// ou http://.');
       if(values.phone!==(editing?.data?.phone??'')&&contactValues(values.phone).some(value=>!/^\+?[0-9 .()-]+$/.test(value)))throw new Error('Téléphone invalide.');
       if(values.email!==(editing?.data?.email??'')&&contactValues(values.email).some(value=>!/^[^\s@?]+@[^\s@?]+\.[^\s@?]+$/.test(value)))throw new Error('Courriel invalide.');
-      if(values.status==='Retenu'&&(values.registry_status!=='Actif'||!values.registry_checked_on||
-        !/^https:\/\//.test(values.registry_source)||(!/^\d{14}$/.test(values.siret)&&!values.registry_id.trim())))
-        throw new Error('Pour retenir une fiche, vérifie l’activité AMCR et renseigne le statut actif, la date, le lien et l’identifiant au registre.');
+      const missing=missingValidation(values);
+      if(values.status==='Retenu'&&missing.length)
+        throw new Error('Informations manquantes pour retenir la fiche : '+missing.join(', ')+'.');
       if(published&&values.status!=='Retenu')throw new Error('Seules les fiches retenues peuvent être visibles par les étudiants.');
       if(values.status!==editing?.data?.status){
         values.audit_reason=values.status==='Retenu'?'Établissement actif et activité AMCR validés par l’administration':
