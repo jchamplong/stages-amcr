@@ -38,5 +38,7 @@ async function restoreSession() {
   return session;
 }
 async function membership() {
-  return (await supabase('/rest/v1/directory_members?select=role&limit=1'))[0]?.role;
+  const user = await supabase('/auth/v1/user');
+  const query = new URLSearchParams({select:'role',email:'eq.'+user.email.toLowerCase(),limit:'1'});
+  return (await supabase('/rest/v1/directory_members?'+query))[0]?.role;
 }
