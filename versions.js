@@ -1,0 +1,28 @@
+globalThis.AMCR_RELEASES = [
+  {version: '1.2.1', date: '14 décembre 2026', changes: ['Modification du statut des fiches dans le panneau administrateur.','Deuxième contrôle : 15 fiches validées et un ancien établissement écarté.']},
+  {version: '1.2.0', date: '14 décembre 2026', changes: ['Contrôle des établissements et de leur activité. Les fiches retenues affichent la date, le registre et l’identifiant vérifiés.']},
+  {version: '1.1.1', date: '14 décembre 2026', changes: ['Retrait d’Acier Concept du Royans, établissement radié. Précision sur le statut Retenu.']},
+  {version: '1.1.0', date: '14 décembre 2026', changes: ['Le pilote privé affiche les 405 établissements et les 4 annonces importés dans Supabase.']},
+  {version: '1.0.5', date: '14 décembre 2026', changes: ['Ouverture de Google Maps sous Android, avec lien vers l’itinéraire sur le Web.']},
+  {version: '1.0.4', date: '14 décembre 2026', changes: ['Ouverture directe de l’itinéraire et possibilité de copier la destination.']},
+  {
+    version: '1.0.3',
+    date: '14 décembre 2026',
+    changes: ['Numéro de version visible dans l’application et historique des évolutions depuis le premier pilote.']
+  },
+  {
+    version: '1.0.2',
+    date: '14 décembre 2026',
+    changes: ['Fiche entreprise détaillée avec adresse et coordonnées disponibles.','Bouton « Y aller » pour ouvrir un itinéraire dans Google Maps.']
+  },
+  {
+    version: '1.0.1',
+    date: '14 décembre 2026',
+    changes: ['Zoom à deux doigts ou à la molette, avec repères plus lisibles.','Recentrage et zoom sur l’entreprise depuis la mini-fiche.']
+  },
+  {
+    version: '1.0.0',
+    date: '14 décembre 2026',
+    changes: ['Premier pilote privé avec carte OpenTopoMap, filtres, fiches et rubrique des offres.','Démonstration avec des établissements fictifs.']
+  }
+];
