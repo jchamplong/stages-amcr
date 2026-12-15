@@ -8,8 +8,9 @@ function remember(value) {
   if (value) localStorage.setItem(authKey, JSON.stringify(value));
   else localStorage.removeItem(authKey);
 }
-async function supabase(path, body, method = body === undefined ? 'GET' : 'POST', authenticated = true) {
+async function supabase(path, body, method = body === undefined ? 'GET' : 'POST', authenticated = true, prefer) {
   const headers = { apikey: settings.key };
+  if (prefer) headers.Prefer = prefer;
   if (authenticated && session) headers.Authorization = 'Bearer ' + session.access_token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(new URL(path, settings.url), {
