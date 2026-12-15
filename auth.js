@@ -4,6 +4,7 @@ const authKey = 'stages-amcr-session:' + settings.url;
 let session;
 try { session = JSON.parse(localStorage.getItem(authKey)); } catch {}
 function remember(value) {
+  if(value&&!value.expires_at&&value.expires_in)value.expires_at=Math.floor(Date.now()/1000)+value.expires_in;
   session = value;
   if (value) localStorage.setItem(authKey, JSON.stringify(value));
   else localStorage.removeItem(authKey);
@@ -37,8 +38,100 @@ async function restoreSession() {
   }
   return session;
 }
-async function membership() {
-  const user = await supabase('/auth/v1/user');
+async function membership(user) {
+  user ||= await supabase('/auth/v1/user');
   const query = new URLSearchParams({select:'role',email:'eq.'+user.email.toLowerCase(),limit:'1'});
   return (await supabase('/rest/v1/directory_members?'+query))[0]?.role;
+}
+
+function sessionLevel(){
+  try{
+    const payload=session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+    return JSON.parse(atob(payload)).aal;
+  }catch{return null;}
+}
+
+function configureAccountSecurity(user,role,linkType){
+  const panel=document.querySelector('#account-security');
+  const passwordForm=document.querySelector('#password-form');
+  const passwordMessage=document.querySelector('#password-message');
+  const enroll=document.querySelector('#mfa-enroll');
+  const mfaForm=document.querySelector('#mfa-form');
+  const mfaMessage=document.querySelector('#mfa-message');
+  const qr=document.querySelector('#mfa-qr');
+  const verified=(user.factors||[]).find(factor=>factor.factor_type==='totp'&&factor.status==='verified');
+  const challengeRequired=Boolean(verified&&sessionLevel()!=='aal2');
+  let factorId=challengeRequired?verified.id:null;
+
+  panel.hidden=false;
+  document.querySelector('#login').hidden=true;
+  document.querySelector('#open-login').hidden=true;
+  document.querySelector('#logout').hidden=false;
+  passwordForm.hidden=challengeRequired;
+  enroll.hidden=Boolean(verified);
+  mfaForm.hidden=!challengeRequired;
+  qr.replaceChildren();
+  if(challengeRequired){
+    panel.open=true;
+    document.querySelector('#admin').hidden=true;
+    document.querySelector('#teachers').hidden=true;
+    mfaMessage.textContent='Saisis le code à six chiffres de ton application Authenticator.';
+    document.querySelector('#sync-info').textContent='Connexion en attente du code Authenticator.';
+  }else if(role==='admin'&&!verified){
+    panel.open=true;
+    mfaMessage.textContent='Configure Authenticator pour gérer les accès enseignants. Si tu perds ton téléphone, récupère l’accès depuis le tableau de bord Supabase.';
+  }else if(verified){
+    mfaMessage.textContent='Authenticator est configuré.';
+  }
+  if(linkType==='invite'||linkType==='recovery'){
+    panel.open=true;
+    passwordMessage.textContent='Choisis un mot de passe d’au moins 12 caractères pour te connecter ensuite.';
+  }
+  passwordForm.onsubmit=async event=>{
+    event.preventDefault();
+    const button=passwordForm.querySelector('button');
+    button.disabled=true;
+    try{
+      if(!await restoreSession())throw new Error('Reconnecte-toi avant de modifier ton mot de passe.');
+      await supabase('/auth/v1/user',{password: new FormData(passwordForm).get('password')},'PUT');
+      passwordForm.reset();
+      passwordMessage.textContent='Mot de passe enregistré.';
+    }catch{passwordMessage.textContent='Mot de passe non enregistré. Vérifie sa longueur ou reconnecte-toi.';}
+    finally{button.disabled=false;}
+  };
+  enroll.onclick=async()=>{
+    enroll.disabled=true;
+    try{
+      if(!await restoreSession())throw new Error();
+      const factor=await supabase('/auth/v1/factors',{factor_type:'totp',issuer:'Stages AMCR'});
+      factorId=factor.id;
+      const image=document.createElement('img');
+      image.alt='QR code à scanner dans Authenticator';
+      image.width=200;
+      image.height=200;
+      image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(factor.totp.qr_code.replace(/^data:image\/svg\+xml;utf-8,/, ''));
+      qr.replaceChildren(image);
+      mfaForm.hidden=false;
+      mfaMessage.textContent='Scanne ce QR code dans Authenticator, puis saisis le code affiché.';
+    }catch{
+      enroll.disabled=false;
+      mfaMessage.textContent='Configuration impossible. Réessaie après t’être reconnecté.';
+    }
+  };
+  mfaForm.onsubmit=async event=>{
+    event.preventDefault();
+    const button=mfaForm.querySelector('button');
+    button.disabled=true;
+    try{
+      if(!await restoreSession())throw new Error();
+      const path='/auth/v1/factors/'+encodeURIComponent(factorId);
+      const challenge=await supabase(path+'/challenge',{});
+      const code=new FormData(mfaForm).get('code');
+      remember(await supabase(path+'/verify',{challenge_id:challenge.id,code}));
+      mfaForm.reset();
+      await initialize();
+    }catch{mfaMessage.textContent='Code non vérifié. Réessaie avec le code actuellement affiché dans Authenticator.';}
+    finally{button.disabled=false;}
+  };
+  return !challengeRequired;
 }
