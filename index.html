@@ -6,7 +6,7 @@
 </style></head>
 <body><header><h1>Annuaire des stages BTS AMCR</h1><p class="subtitle">Charpente métallique, métallerie, serrurerie et bureaux d’études</p></header>
 <main>
-<details class="panel opportunities" id="stages"><summary>Offres de stage et candidatures spontanées</summary><div id="offers"></div></details><section class="panel opportunities" id="pilot"><p>Annuaire étudiant · « Retenu » indique un établissement identifié comme actif et une activité pertinente pour le BTS AMCR.</p></section><button id="open-login" type="button">Connexion administrateur</button><section class="panel opportunities" id="login" hidden><form id="login-form"><label>Adresse e-mail autorisée<input type="email" name="email" required></label><label>Mot de passe <input name="password" type="password" autocomplete="current-password"></label>
+<details class="panel opportunities" id="stages"><summary>Offres de stage et candidatures spontanées</summary><div id="offers"></div></details><section class="panel opportunities" id="pilot"><p>Annuaire étudiant · « Retenu » indique un établissement identifié comme actif et une activité pertinente pour le BTS AMCR.</p></section><button id="open-login" type="button">Connexion administrateur</button><section class="panel opportunities" id="login" hidden><form id="login-form"><label>Adresse e-mail autorisée<input type="email" name="email" required></label><label>Mot de passe <input name="password" type="password" autocomplete="current-password"></label> <button type="button" class="password-visibility">Afficher le mot de passe</button>
 <button type="submit" value="password">Se connecter avec un mot de passe</button> <button type="submit" value="email" formnovalidate>Recevoir un lien de connexion</button></form></section>
 <button id="install" type="button">Installer l’application</button> <button id="uninstall" type="button" hidden>Désinstaller l’application</button> <p id="app-install-help" role="status"></p> <button id="logout" type="button" hidden>Se déconnecter</button>
 <details id="admin" class="panel opportunities" hidden><summary>Administration</summary><label>Table<select id="admin-table"><option value="establishments">Entreprises</option><option value="internship_offers">Offres de stage</option></select></label><label>Rechercher une fiche<input id="admin-query" type="search"></label><label>Fiche à modifier<select id="admin-list" size="5"></select></label><button type="button" id="admin-new">Ajouter une fiche</button><p id="admin-message" role="status"></p><form id="admin-form"></form></details>
@@ -15,7 +15,7 @@
 <form id="teacher-form"><label>Adresse e-mail professionnelle <input name="email" type="email" required></label> <button>Autoriser l’accès</button></form>
 <p id="teacher-message" role="status"></p><div id="teacher-link" hidden><label>Lien confidentiel <input type="url" readonly></label> <button type="button">Copier le lien</button></div><ul id="teacher-list"></ul></details>
 <details id="account-security" class="panel opportunities" hidden><summary>Sécurité du compte</summary>
-<form id="password-form"><label>Nouveau mot de passe <input name="password" type="password" autocomplete="new-password" minlength="12" required></label> <button>Enregistrer le mot de passe</button></form>
+<form id="password-form"><label>Nouveau mot de passe <input name="password" type="password" autocomplete="new-password" minlength="12" required></label> <button type="button" class="password-visibility">Afficher le mot de passe</button> <button>Enregistrer le mot de passe</button></form>
 <p id="password-message" role="status"></p>
 <button type="button" id="mfa-enroll">Configurer Authenticator</button>
 <form id="mfa-form" hidden><div id="mfa-qr"></div><label>Code Authenticator <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label> <button>Vérifier le code</button></form>
@@ -445,7 +445,7 @@ byId('login-form').onsubmit=async event=>{
   }
   await supabase('/auth/v1/otp?redirect_to='+encodeURIComponent(new URL('./',location.href).href),{email,create_user:false},'POST',false);
   byId('sync-info').textContent='Si l’envoi est autorisé, ouvre le lien de connexion reçu par e-mail.';
- }catch(error){byId('sync-info').textContent=error.status===429?'Limite d’envoi de liens atteinte. Réessaie plus tard.':passwordLogin?'Connexion impossible. Vérifie ton adresse et ton mot de passe.':error.message;}
+ }catch(error){byId('sync-info').textContent=error.status===429?'Limite d’envoi de liens atteinte. Réessaie plus tard.':passwordLogin?'Adresse ou mot de passe refusé. Vérifie ta saisie ou utilise le lien de connexion pour redéfinir ton mot de passe.':error.message;}
 };
 byId('logout').onclick=async()=>{
  try{await supabase('/auth/v1/logout',{});}catch{}
@@ -475,6 +475,15 @@ byId('open-login').onclick=()=>{
  byId('login').hidden=!byId('login').hidden;
  if(!byId('login').hidden)byId('login').querySelector('input').focus();
 };
+for(const toggle of document.querySelectorAll('.password-visibility')){
+ const field=toggle.form.elements.namedItem('password');
+ function setPasswordVisibility(visible){
+  field.type=visible?'text':'password';
+  toggle.textContent=visible?'Masquer le mot de passe':'Afficher le mot de passe';
+ }
+ toggle.onclick=()=>setPasswordVisibility(field.type==='password');
+ toggle.form.addEventListener('reset',()=>setPasswordVisibility(false));
+}
 window.addEventListener('DOMContentLoaded',()=>{
  if(session||new URLSearchParams(location.hash.slice(1)).has('access_token'))initialize();
  else loadPilotDirectory();
