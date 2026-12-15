@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.4.1', date: '15 décembre 2026', changes: ['Bouton d’installation visible dans le navigateur et accès aux instructions de désinstallation depuis l’application installée.']},
   {version: '1.4.0', date: '15 décembre 2026', changes: ['Connexion avec un mot de passe, invitations et liens de réinitialisation à transmettre manuellement.','Gestion des accès enseignants protégée par un code Authenticator.']}, 
   {version: '1.3.0', date: '15 décembre 2026', changes: ['Comptes enseignants individuels et gestion de leurs accès par le responsable.','Message dédié lorsque la limite d’envoi de liens est atteinte.']},
   {version: '1.2.3', date: '15 décembre 2026', changes: ['Confirmation après enregistrement des fiches et annonces dans Supabase, avec le nouveau statut si celui-ci change.']},
