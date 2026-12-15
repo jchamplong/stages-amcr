@@ -9,6 +9,10 @@
 <details class="panel opportunities" id="stages"><summary>Offres de stage et candidatures spontanées</summary><div id="offers"></div></details><section class="panel opportunities" id="pilot"><p>Annuaire étudiant · « Retenu » indique un établissement identifié comme actif et une activité pertinente pour le BTS AMCR.</p></section><button id="open-login" type="button">Connexion administrateur</button><section class="panel opportunities" id="login" hidden><form id="login-form"><label>Adresse e-mail autorisée<input type="email" name="email" required></label><button>Recevoir un lien de connexion</button></form></section>
 <button id="install" type="button" hidden>Installer l’application</button> <button id="logout" type="button" hidden>Se déconnecter</button>
 <details id="admin" class="panel opportunities" hidden><summary>Administration</summary><label>Table<select id="admin-table"><option value="establishments">Entreprises</option><option value="internship_offers">Offres de stage</option></select></label><label>Rechercher une fiche<input id="admin-query" type="search"></label><label>Fiche à modifier<select id="admin-list" size="5"></select></label><button type="button" id="admin-new">Ajouter une fiche</button><p id="admin-message" role="status"></p><form id="admin-form"></form></details>
+<details id="teachers" class="panel opportunities" hidden><summary>Accès enseignants</summary>
+<p>Autorise l’adresse professionnelle du collègue. Il pourra ensuite demander son propre lien de connexion.</p>
+<form id="teacher-form"><label>Adresse e-mail professionnelle <input name="email" type="email" required></label> <button>Autoriser l’accès</button></form>
+<p id="teacher-message" role="status"></p><ul id="teacher-list"></ul></details>
 <p id="sync-info" role="status" class="meta">Chargement de l’annuaire…</p><form class="filters" id="filters"><label>Entreprise, commune ou code postal<input id="query" type="search" placeholder="Annecy, 74000…"></label><label>Département ou canton<select id="area"></select></label><label>Activité<select id="family"></select></label><label>Mission<select id="mission"><option value="">Toutes</option><option value="be">Bureau d’études</option><option value="work">Atelier / pose</option></select></label><label>Statut<select id="status"><option value="">Tous</option><option selected>Retenu</option><option>À confirmer</option></select></label><button type="reset">Réinitialiser</button></form>
 <div class="layout"><section class="panel map" aria-label="Carte interactive des établissements"><canvas id="canvas" width="840" height="580" tabindex="0" aria-label="Carte. Utilisez les flèches pour vous déplacer, plus et moins pour zoomer, ou la liste des résultats pour ouvrir une fiche."></canvas><div class="tools"><button id="regional">Alpes du Nord</button><button id="fit">Cadrer les résultats</button><label>Fond <select id="basemap"><option value="topo">OpenTopoMap · randonnée</option><option value="offline">Contours · hors connexion</option></select></label></div><p class="map-credit">Pincez la carte avec deux doigts pour zoomer, ou utilisez la molette.</p><p class="map-credit" id="credit"></p><div class="legend"><div class="legend-items" id="activity-legend"></div><div class="legend-shapes">● Adresse géocodée &nbsp; ◆ Commune ou code postal · position approximative</div></div></section>
 <section class="panel results"><div class="detail" id="detail" hidden></div><h2 id="count" aria-live="polite"></h2><p id="subset" class="meta" hidden></p><div id="list" class="list"></div></section></div>
@@ -388,7 +392,9 @@ async function initialize(){
   return;
  }
  byId('login').hidden=true;byId('logout').hidden=false;
- byId('admin').hidden=role!=='admin';
+ const canEdit=role==='admin'||role==='teacher';
+ byId('admin').hidden=!canEdit;
+ byId('teachers').hidden=role!=='admin';
  byId('open-login').hidden=true;
  try{cached=JSON.parse(localStorage.getItem(snapshotKey)||'null');}catch{}
  if(cached){
@@ -402,11 +408,11 @@ async function initialize(){
  }
  try{
   const [rows,offers]=await Promise.all([
-   fetchRows('establishments','data',role==='admin'),fetchRows('internship_offers','title,place,description,kind,link',role==='admin')
+   fetchRows('establishments','data',canEdit),fetchRows('internship_offers','title,place,description,kind,link',canEdit)
   ]);
   const snapshot={companies:rows.map(row=>row.data).filter(company=>company.status!=='Écarté'),offers,updated:Date.now()};
   apply(snapshot);
-  if(role!=='admin'){try{localStorage.setItem(snapshotKey,JSON.stringify(snapshot));}catch{}}
+  if(!canEdit){try{localStorage.setItem(snapshotKey,JSON.stringify(snapshot));}catch{}}
   info.textContent=snapshot.companies.length?'Annuaire actualisé.':'Aucune fiche publiée pour le moment.';
  }catch{
   info.textContent=cached?'Mode hors connexion · copie du '+new Date(cached.updated).toLocaleString('fr-FR')+'.':'Annuaire indisponible. Recharge la page avec une connexion.';
@@ -418,7 +424,7 @@ byId('login-form').onsubmit=async event=>{
  try{
   await supabase('/auth/v1/otp?redirect_to='+encodeURIComponent(new URL('./',location.href).href),{email,create_user:true},'POST',false);
   byId('sync-info').textContent='Si l’envoi est autorisé, ouvre le lien de connexion reçu par e-mail.';
- }catch(error){byId('sync-info').textContent=error.message;}
+ }catch(error){byId('sync-info').textContent=error.status===429?'Limite d’envoi de liens atteinte. Réessaie plus tard.':error.message;}
 };
 byId('logout').onclick=async()=>{
  try{await supabase('/auth/v1/logout',{});}catch{}
