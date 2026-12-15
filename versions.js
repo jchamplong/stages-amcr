@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.2.2', date: '15 décembre 2026', changes: ['Filtres administrateur par statut, département ou canton, activité et informations de validation.','Affichage des informations manquantes dans la fiche.']},
   {version: '1.2.1', date: '14 décembre 2026', changes: ['Modification du statut des fiches dans le panneau administrateur.','Deuxième contrôle : 15 fiches validées et un ancien établissement écarté.']},
   {version: '1.2.0', date: '14 décembre 2026', changes: ['Contrôle des établissements et de leur activité. Les fiches retenues affichent la date, le registre et l’identifiant vérifiés.']},
   {version: '1.1.1', date: '14 décembre 2026', changes: ['Retrait d’Acier Concept du Royans, établissement radié. Précision sur le statut Retenu.']},
