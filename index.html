@@ -430,22 +430,25 @@ async function initialize(){
 }
 byId('login-form').onsubmit=async event=>{
  event.preventDefault();
- const form=new FormData(event.currentTarget);
+ const loginForm=event.currentTarget;
+ const form=new FormData(loginForm);
  const email=form.get('email').trim().toLowerCase();
- if(!email||!event.currentTarget.elements.email.checkValidity()){event.currentTarget.elements.email.reportValidity();return;}
+ if(!email||!loginForm.elements.email.checkValidity()){loginForm.elements.email.reportValidity();return;}
  const password=form.get('password');
  const passwordLogin=event.submitter?.value==='password'||(!event.submitter&&password);
+ let passwordAccepted=false;
  try{
   if(passwordLogin){
    if(!password){byId('sync-info').textContent='Saisis ton mot de passe.';return;}
    remember(await supabase('/auth/v1/token?grant_type=password',{email,password},'POST',false));
-   event.currentTarget.reset();
+   passwordAccepted=true;
+   loginForm.reset();
    await initialize();
    return;
   }
   await supabase('/auth/v1/otp?redirect_to='+encodeURIComponent(new URL('./',location.href).href),{email,create_user:false},'POST',false);
   byId('sync-info').textContent='Si l’envoi est autorisé, ouvre le lien de connexion reçu par e-mail.';
- }catch(error){byId('sync-info').textContent=error.status===429?'Limite d’envoi de liens atteinte. Réessaie plus tard.':passwordLogin?'Adresse ou mot de passe refusé. Vérifie ta saisie ou utilise le lien de connexion pour redéfinir ton mot de passe.':error.message;}
+ }catch(error){byId('sync-info').textContent=error.status===429?'Limite d’envoi de liens atteinte. Réessaie plus tard.':passwordAccepted?'Mot de passe accepté. Recharge la page pour reprendre la connexion.':passwordLogin&&error.status===400?'Adresse ou mot de passe refusé. Vérifie ta saisie ou utilise le lien de connexion pour redéfinir ton mot de passe.':error.message;}
 };
 byId('logout').onclick=async()=>{
  try{await supabase('/auth/v1/logout',{});}catch{}
