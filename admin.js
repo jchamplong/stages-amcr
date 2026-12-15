@@ -207,3 +207,51 @@ adminForm.onsubmit=async event=>{
     saving=false;
   }
 };
+
+const teacherPanel=document.querySelector('#teachers');
+if(teacherPanel){
+  const teacherForm=document.querySelector('#teacher-form');
+  const teacherList=document.querySelector('#teacher-list');
+  const teacherMessage=document.querySelector('#teacher-message');
+  async function loadTeachers(){
+    const rows=await supabase('/rest/v1/directory_members?role=eq.teacher&select=email&order=email');
+    teacherList.replaceChildren(...rows.map(({email})=>{
+      const row=document.createElement('li');
+      const remove=document.createElement('button');
+      remove.type='button';
+      remove.textContent='Retirer l’accès';
+      remove.setAttribute('aria-label','Retirer l’accès de '+email);
+      remove.onclick=async()=>{
+        if(!confirm('Retirer l’accès de '+email+' ?'))return;
+        remove.disabled=true;
+        try{
+          const query=new URLSearchParams({email:'eq.'+email,role:'eq.teacher'});
+          const removed=await supabase('/rest/v1/directory_members?'+query,undefined,'DELETE',true,'return=representation');
+          if(!removed?.length)throw new Error('Retrait non confirmé.');
+          row.remove();
+          teacherMessage.textContent='Accès retiré pour '+email+'.';
+        }catch(error){teacherMessage.textContent=error.message;}
+        finally{remove.disabled=false;}
+      };
+      row.append(email+' ',remove);
+      return row;
+    }));
+  }
+  teacherPanel.ontoggle=()=>{
+    if(teacherPanel.open)loadTeachers().catch(error=>{teacherMessage.textContent=error.message;});
+  };
+  teacherForm.onsubmit=async event=>{
+    event.preventDefault();
+    const button=teacherForm.querySelector('button');
+    const email=new FormData(teacherForm).get('email').trim().toLowerCase();
+    button.disabled=true;
+    try{
+      await supabase('/rest/v1/directory_members',{email,role:'teacher'});
+      teacherForm.reset();
+      teacherMessage.textContent='Accès autorisé pour '+email+'. Le collègue peut demander un lien de connexion.';
+      await loadTeachers().catch(()=>{teacherMessage.textContent+=' Recharge le panneau pour actualiser la liste.';});
+    }catch(error){
+      teacherMessage.textContent=error.status===409?'Cette adresse a déjà un accès.':error.message;
+    }finally{button.disabled=false;}
+  };
+}
