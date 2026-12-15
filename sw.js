@@ -1,7 +1,7 @@
 importScripts('./versions.js');
 const CACHE = 'stages-amcr-shell-' + globalThis.AMCR_RELEASES[0].version;
 const HOME = new URL('./index.html', self.location).href;
-const ASSETS = ['./index.html', './versions.js', './config.js', './auth.js', './admin.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const ASSETS = ['./index.html', './versions.js', './config.js', './auth.js', './admin.js', './watch.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
