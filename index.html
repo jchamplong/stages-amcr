@@ -20,6 +20,22 @@
 <button type="button" id="mfa-enroll">Configurer Authenticator</button>
 <form id="mfa-form" hidden><div id="mfa-qr"></div><label>Code Authenticator <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label> <button>Vérifier le code</button></form>
 <p id="mfa-message" role="status"></p></details>
+<p id="directory-version" class="meta" role="status"></p>
+<details id="amcr-watch" class="panel opportunities" hidden>
+<summary>Veille stages et entreprises · Savoie et Haute-Savoie</summary>
+<p>Les écarts au registre sont signalés automatiquement. Pour une offre, colle le lien et un extrait de l’annonce à analyser.</p>
+<form id="watch-offer">
+<label>Département <select name="department"><option value="73">73 · Savoie</option><option value="74">74 · Haute-Savoie</option></select></label>
+<label>Titre <input name="title" maxlength="200" required></label>
+<label>Lien HTTPS <input name="source" type="url" maxlength="2000" required></label>
+<label>Extrait de l’annonce <textarea name="excerpt" maxlength="5000" rows="4" required></textarea></label>
+<button type="submit">Analyser l’offre</button>
+<button type="button" id="watch-add" hidden>Ajouter à la veille</button>
+</form>
+<p id="watch-analysis" role="status"></p>
+<p id="watch-message" role="status"></p>
+<div id="watch-results"></div>
+</details>
 <p id="sync-info" role="status" class="meta">Chargement de l’annuaire…</p><form class="filters" id="filters"><label>Entreprise, commune ou code postal<input id="query" type="search" placeholder="Annecy, 74000…"></label><label>Département ou canton<select id="area"></select></label><label>Activité<select id="family"></select></label><label>Mission<select id="mission"><option value="">Toutes</option><option value="be">Bureau d’études</option><option value="work">Atelier / pose</option></select></label><label>Statut<select id="status"><option value="">Tous</option><option selected>Retenu</option><option>À confirmer</option></select></label><button type="reset">Réinitialiser</button></form>
 <div class="layout"><section class="panel map" aria-label="Carte interactive des établissements"><canvas id="canvas" width="840" height="580" tabindex="0" aria-label="Carte. Utilisez les flèches pour vous déplacer, plus et moins pour zoomer, ou la liste des résultats pour ouvrir une fiche."></canvas><div class="tools"><button id="regional">Alpes du Nord</button><button id="fit">Cadrer les résultats</button><label>Fond <select id="basemap"><option value="topo">OpenTopoMap · randonnée</option><option value="offline">Contours · hors connexion</option></select></label></div><p class="map-credit">Pincez la carte avec deux doigts pour zoomer, ou utilisez la molette.</p><p class="map-credit" id="credit"></p><div class="legend"><div class="legend-items" id="activity-legend"></div><div class="legend-shapes">● Adresse géocodée &nbsp; ◆ Commune ou code postal · position approximative</div></div></section>
 <section class="panel results"><div class="detail" id="detail" hidden></div><h2 id="count" aria-live="polite"></h2><p id="subset" class="meta" hidden></p><div id="list" class="list"></div></section></div>
@@ -404,6 +420,7 @@ async function initialize(){
  byId('login').hidden=true;byId('logout').hidden=false;
  const canEdit=role==='admin'||role==='teacher';
  byId('admin').hidden=!canEdit;
+ if(typeof refreshWatchAccess==='function')refreshWatchAccess(canEdit);
  byId('teachers').hidden=role!=='admin'||sessionLevel()!=='aal2';
  byId('open-login').hidden=true;
  try{cached=JSON.parse(localStorage.getItem(snapshotKey)||'null');}catch{}
@@ -463,6 +480,7 @@ async function loadPilotDirectory(){
   if(!response.ok)throw new Error('Données indisponibles');
   const snapshot=await response.json();
   apply(snapshot);
+  byId('directory-version').textContent='Annuaire étudiant · version '+(snapshot.version||1)+' · données du '+new Date(snapshot.updated+'T12:00:00').toLocaleDateString('fr-FR')+'.';
   const updated=new Date(snapshot.updated+'T12:00:00').toLocaleDateString('fr-FR');
   status.textContent=`${snapshot.companies.length} établissements · Copie Supabase du ${updated}.`;
   const note=document.createElement('p');
@@ -534,4 +552,4 @@ refreshInstallControls();
 if('serviceWorker'  in navigator&&/^https?:$/.test(location.protocol)){
  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
 }
-</script><script src="./admin.js"></script></body></html>
+</script><script src="./admin.js"></script><script src="./watch.js"></script></body></html>
