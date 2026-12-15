@@ -8,7 +8,7 @@
 <main>
 <details class="panel opportunities" id="stages"><summary>Offres de stage et candidatures spontanées</summary><div id="offers"></div></details><section class="panel opportunities" id="pilot"><p>Annuaire étudiant · « Retenu » indique un établissement identifié comme actif et une activité pertinente pour le BTS AMCR.</p></section><button id="open-login" type="button">Connexion administrateur</button><section class="panel opportunities" id="login" hidden><form id="login-form"><label>Adresse e-mail autorisée<input type="email" name="email" required></label><label>Mot de passe <input name="password" type="password" autocomplete="current-password"></label>
 <button type="submit" value="password">Se connecter avec un mot de passe</button> <button type="submit" value="email" formnovalidate>Recevoir un lien de connexion</button></form></section>
-<button id="install" type="button" hidden>Installer l’application</button> <button id="logout" type="button" hidden>Se déconnecter</button>
+<button id="install" type="button">Installer l’application</button> <button id="uninstall" type="button" hidden>Désinstaller l’application</button> <p id="app-install-help" role="status"></p> <button id="logout" type="button" hidden>Se déconnecter</button>
 <details id="admin" class="panel opportunities" hidden><summary>Administration</summary><label>Table<select id="admin-table"><option value="establishments">Entreprises</option><option value="internship_offers">Offres de stage</option></select></label><label>Rechercher une fiche<input id="admin-query" type="search"></label><label>Fiche à modifier<select id="admin-list" size="5"></select></label><button type="button" id="admin-new">Ajouter une fiche</button><p id="admin-message" role="status"></p><form id="admin-form"></form></details>
 <details id="teachers" class="panel opportunities" hidden><summary>Accès enseignants</summary>
 <p>Autorise l’adresse professionnelle du collègue, puis génère le lien à lui envoyer.</p>
@@ -480,15 +480,45 @@ window.addEventListener('DOMContentLoaded',()=>{
  else loadPilotDirectory();
 });
 let installPrompt;
+const displayMode=window.matchMedia('(display-mode: standalone)');
+const installButton=byId('install');
+const uninstallButton=byId('uninstall');
+const appHelp=byId('app-install-help');
+let installedHere=false;
+function refreshInstallControls(){
+ const installed=displayMode.matches||navigator.standalone===true||installedHere;
+ installButton.hidden=installed;
+ uninstallButton.hidden=!installed;
+ appHelp.textContent='';
+}
+displayMode.addEventListener('change',refreshInstallControls);
 window.addEventListener('beforeinstallprompt',event=>{
- event.preventDefault();installPrompt=event;byId('install').hidden=false;
+ event.preventDefault();
+ installPrompt=event;
+ installedHere=false;
+ refreshInstallControls();
 });
-byId('install').onclick=async()=>{
- if(!installPrompt)return;
- await installPrompt.prompt();
- installPrompt=null;byId('install').hidden=true;
+installButton.onclick=async()=>{
+ if(!installPrompt){
+  appHelp.textContent='Sur PC, ouvre le site dans Brave ou Chrome et cherche « Installer » dans la barre d’adresse ou le menu. Sur Android, ouvre le menu ⋮ de Chrome, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ». Sur iPhone, dans Safari, utilise Partager puis « Sur l’écran d’accueil ».';
+  return;
+ }
+ const prompt=installPrompt;
+ installPrompt=null;
+ installButton.disabled=true;
+ try{await prompt.prompt();}
+ catch{appHelp.textContent='Utilise l’option Installer dans le menu de ton navigateur.';}
+ finally{installButton.disabled=false;}
 };
-window.addEventListener('appinstalled',()=>{byId('install').hidden=true;});
+uninstallButton.onclick=()=>{
+ appHelp.textContent='Sur Windows, utilise le menu ⋮ de la fenêtre Stages AMCR si l’option « Désinstaller » est proposée, ou Paramètres → Applications → Applications installées. Sur Android, maintiens l’icône Stages AMCR appuyée, puis choisis « Désinstaller ». Sur iPhone, maintiens l’icône appuyée, puis choisis « Supprimer le signet » ou « Supprimer l’app ».';
+};
+window.addEventListener('appinstalled',()=>{
+ installedHere=true;
+ installPrompt=null;
+ refreshInstallControls();
+});
+refreshInstallControls();
 if('serviceWorker'  in navigator&&/^https?:$/.test(location.protocol)){
  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
 }
