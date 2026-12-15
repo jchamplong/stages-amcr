@@ -213,6 +213,34 @@ if(teacherPanel){
   const teacherForm=document.querySelector('#teacher-form');
   const teacherList=document.querySelector('#teacher-list');
   const teacherMessage=document.querySelector('#teacher-message');
+  const linkPanel=document.querySelector('#teacher-link');
+  const linkInput=linkPanel?.querySelector('input');
+  let generatingLink=false;
+  async function copyTeacherLink(){
+    try{
+      await navigator.clipboard.writeText(linkInput.value);
+      teacherMessage.textContent='Lien copié. Envoie-le uniquement au collègue concerné.';
+    }catch{linkInput.select();teacherMessage.textContent='Sélectionne et copie le lien manuellement.';}
+  }
+  if(linkPanel)linkPanel.querySelector('button').onclick=copyTeacherLink;
+  async function showTeacherLink(email,type){
+    if(generatingLink)return;
+    generatingLink=true;
+    linkInput.value='';
+    linkPanel.hidden=true;
+    teacherMessage.textContent='Génération du lien…';
+    try{
+      if(!await restoreSession())throw new Error('Reconnecte-toi.');
+      const {link}=await supabase('/functions/v1/teacher-link',{email,type});
+      linkInput.value=link;
+      linkPanel.hidden=false;
+      teacherMessage.textContent='Lien prêt pour '+email+'. Copie-le pour l’envoyer par e-mail.';
+    }catch(error){
+      teacherMessage.textContent=error.status===409
+        ? (type==='invite'?'Invitation impossible. Si le compte existe déjà, utilise Réinitialiser le mot de passe.':'Réinitialisation impossible. Vérifie que le compte a été créé.')
+        : 'Lien indisponible. Vérifie que ta session Authenticator est active.';
+    }finally{generatingLink=false;}
+  }
   async function loadTeachers(){
     const rows=await supabase('/rest/v1/directory_members?role=eq.teacher&select=email&order=email');
     teacherList.replaceChildren(...rows.map(({email})=>{
@@ -233,7 +261,17 @@ if(teacherPanel){
         }catch(error){teacherMessage.textContent=error.message;}
         finally{remove.disabled=false;}
       };
-      row.append(email+' ',remove);
+      row.append(email+' ');
+      if(linkPanel){
+        for(const [type,label] of [['invite','Générer une invitation'],['recovery','Réinitialiser le mot de passe']]){
+          const button=document.createElement('button');
+          button.type='button';
+          button.textContent=label;
+          button.onclick=()=>showTeacherLink(email,type);
+          row.append(button,' ');
+        }
+      }
+      row.append(remove);
       return row;
     }));
   }
@@ -248,7 +286,7 @@ if(teacherPanel){
     try{
       await supabase('/rest/v1/directory_members',{email,role:'teacher'});
       teacherForm.reset();
-      teacherMessage.textContent='Accès autorisé pour '+email+'. Le collègue peut demander un lien de connexion.';
+      teacherMessage.textContent='Accès autorisé pour '+email+'. Génère son invitation dans la liste.';
       await loadTeachers().catch(()=>{teacherMessage.textContent+=' Recharge le panneau pour actualiser la liste.';});
     }catch(error){
       teacherMessage.textContent=error.status===409?'Cette adresse a déjà un accès.':error.message;
