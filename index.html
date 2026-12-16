@@ -74,7 +74,7 @@
 <div id="watch-results"></div>
 </details>
 <p id="sync-info" role="status" class="meta">Chargement de l’annuaire…</p><form class="filters" id="filters"><label>Entreprise, commune ou code postal<input id="query" type="search" placeholder="Annecy, 74000…"></label><label>Département ou canton<select id="area"></select></label><label>Activité<select id="family"></select></label><label>Mission<select id="mission"><option value="">Toutes</option><option value="be">Bureau d’études</option><option value="work">Atelier / pose</option></select></label><label>Statut<select id="status"><option value="">Tous</option><option selected>Retenu</option><option>À confirmer</option></select></label><button type="reset">Réinitialiser</button></form>
-<div class="layout"><section class="panel map" aria-label="Carte interactive des établissements"><canvas id="canvas" width="840" height="580" tabindex="0" aria-label="Carte. Utilisez les flèches pour vous déplacer, plus et moins pour zoomer, ou la liste des résultats pour ouvrir une fiche."></canvas><div class="tools"><button id="regional">Alpes du Nord</button><button id="fit">Cadrer les résultats</button><label>Fond <select id="basemap"><option value="topo">OpenTopoMap · randonnée</option><option value="offline">Contours · hors connexion</option></select></label></div><p class="map-credit">Pincez la carte avec deux doigts pour zoomer, ou utilisez la molette.</p><p class="map-credit" id="credit"></p><div class="legend"><div class="legend-items" id="activity-legend"></div><div class="legend-shapes">● Adresse géocodée &nbsp; ◆ Commune ou code postal · position approximative</div></div></section>
+<div class="layout"><section class="panel map" aria-label="Carte interactive des établissements"><canvas id="canvas" width="840" height="580" tabindex="0" aria-label="Carte. Utilisez les flèches pour vous déplacer, plus et moins pour zoomer, ou la liste des résultats pour ouvrir une fiche."></canvas><div class="tools"><button id="regional">Alpes du Nord</button><button id="fit">Cadrer les résultats</button><label>Fond <select id="basemap"><option value="topo">OpenTopoMap · randonnée</option><option value="offline">Contours · hors connexion</option></select></label></div><p class="map-credit">Pincez la carte avec deux doigts ou utilisez la molette. À fort zoom, touchez un nom pour ouvrir la mini-fiche.</p><p class="map-credit" id="credit"></p><div class="legend"><div class="legend-items" id="activity-legend"></div><div class="legend-shapes">● Adresse géocodée &nbsp; ◆ Commune ou code postal · position approximative</div></div></section>
 <section class="panel results"><div class="detail" id="detail" hidden></div><h2 id="count" aria-live="polite"></h2><p id="subset" class="meta" hidden></p><div id="list" class="list"></div></section></div>
 <footer>Annuaire issu du classeur Stages BTS AMCR. Les coordonnées du classeur peuvent évoluer. Les fiches de l’annuaire indiquent des pistes de candidature. Consultez la rubrique des annonces pour les stages publiés. Fond simplifié · IGN Admin Express. Localisation · IGN / BAN et swisstopo.</footer>
 <details id="releases" class="panel opportunities">
@@ -288,6 +288,56 @@ function showList(){
  }
  byId('list').innerHTML=entries.map(c=>`<button class="card" data-id="${c.id}" aria-pressed="${selected===c.id}"><strong>${text(c.name)}${c.new?' <small>Ajout du 13 décembre</small>':''}</strong><span class="meta">${text([c.cp,c.city].filter(Boolean).join(' '))} · ${activityKey(c.family)}</span></button>`).join('')||'<p>Aucun établissement avec ces critères.</p>';
 }
+const labelZoom=13;
+let mapLabels=[];
+function labelOverlaps(a,b){
+ return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+}
+function drawCompanyLabels(cssFactor){
+ mapLabels=[];
+ if(Math.log2(pixels()*360/256)<labelZoom-0.01)return;
+ const height=26*cssFactor,padding=6*cssFactor;
+ const bounds=dots.map(({c,x,y,radius})=>{
+  const r=radius*(c.id===selected?1.35:1)+2*cssFactor;
+  return {c,x:x-r,y:y-r,w:r*2,h:r*2,r};
+ });
+ ctx.save();
+ ctx.font=`600 ${12*cssFactor}px system-ui`;
+ ctx.textBaseline='middle';
+ const priority=[...bounds].sort((a,b)=>Number(b.c.id===selected)-Number(a.c.id===selected));
+ for(const marker of priority){
+  const {c,r}=marker;
+  const x=marker.x+r,y=marker.y+r;
+  if(x<0||x>W||y<0||y>H)continue;
+  const maxText=Math.min(220*cssFactor,W/2)-padding*2;
+  let name=c.name;
+  if(ctx.measureText(name).width>maxText){
+   const letters=Array.from(name);
+   do{letters.pop();name=letters.join('')+'…';}while(letters.length&&ctx.measureText(name).width>maxText);
+  }
+  const width=ctx.measureText(name).width+padding*2;
+  const gap=r+3*cssFactor;
+  const positions=[[x+gap,y-height/2],[x-gap-width,y-height/2],[x-width/2,y-gap-height],[x-width/2,y+gap]];
+  const label=positions.map(([x,y])=>({c,x,y,w:width,h:height})).find(box=>
+   box.x>=0&&box.y>=0&&box.x+box.w<=W&&box.y+box.h<=H
+   &&!mapLabels.some(other=>labelOverlaps(box,other))
+   &&!bounds.some(other=>labelOverlaps(box,other)));
+  if(!label)continue;
+  mapLabels.push(label);
+  const active=c.id===selected;
+  ctx.fillStyle=active?'#185b4e':'#ffffff';
+  ctx.strokeStyle=active?'#123d3a':'#879f94';
+  ctx.lineWidth=cssFactor;
+  ctx.fillRect(label.x,label.y,width,height);
+  ctx.strokeRect(label.x,label.y,width,height);
+  ctx.fillStyle=active?'#ffffff':'#142e34';
+  ctx.fillText(name,label.x+padding,label.y+height/2);
+ }
+ ctx.restore();
+}
+function companyAtLabel(x,y){
+ return mapLabels.find(label=>x>=label.x&&x<=label.x+label.w&&y>=label.y&&y<=label.y+label.h)?.c;
+}
 function draw(){
  ctx.fillStyle='#e7efef';ctx.fillRect(0,0,W,H);
  ctx.lineWidth=1;ctx.strokeStyle='#9fb7a8';ctx.fillStyle='#f8fbf3';
@@ -318,6 +368,7 @@ function draw(){
  if(!onlineTiles)for(const [name,lon,lat] of [['Annecy',6.125,45.90],['Chambéry',5.92,45.57],['Grenoble',5.73,45.19],['Genève',6.14,46.20],['Lyon',4.84,45.76],['Bourg-en-Bresse',5.23,46.20]]){
   const [x,y]=project(lon,lat);ctx.font='600 13px system-ui';ctx.lineWidth=3;ctx.strokeStyle='#fbfff9';ctx.strokeText(name,x+8,y-7);ctx.fillStyle='#31484e';ctx.fillText(name,x+8,y-7);
  }
+ drawCompanyLabels(cssFactor);
 }
 function refresh(reframe=false){
  matches=getMatches();selected=null;nearby=null;
@@ -400,6 +451,13 @@ canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
 canvas.onpointerup=e=>{
  if(!pointers.delete(e.pointerId)||moved)return;
  const [x,y]=point(e);
+ const company=companyAtLabel(x,y);
+ if(company){
+  nearby=null;
+  select(company,false);
+  byId('detail').scrollIntoView({block:'nearest'});
+  return;
+ }
  const close=dots.map(d=>({...d,dist:Math.hypot(d.x-x,d.y-y)}))
   .filter(d=>d.dist<=d.radius*1.6).sort((a,b)=>a.dist-b.dist);
  if(close.length){
