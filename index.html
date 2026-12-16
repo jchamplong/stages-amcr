@@ -107,6 +107,11 @@ if(releases?.length){
 const form=byId('filters'), canvas=byId('canvas'), ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const normalize=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function matchesSearch(query, ...fields){
+ const terms=normalize(query.replace(/\./g,'')).split(' ').filter(Boolean);
+ const values=fields.map(value=>normalize(String(value??'').replace(/\./g,'')));
+ return terms.every(term=>values.some(value=>value.includes(term)||value.replace(/ /g,'').includes(term)));
+}
 const text=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function setCompanies(companies){
  sorted=companies.map((company,id)=>({...company,id})).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
@@ -186,9 +191,9 @@ function moveBy(dx,dy){
   Math.max(-82,Math.min(82,latitude(mercator(center[1])+dy/px)))];
 }
 function getMatches(){
- const terms=normalize(byId('query').value).split(' ').filter(Boolean);
+ const query=byId('query').value;
  const area=byId('area').value,family=byId('family').value,mission=byId('mission').value,status=byId('status').value;
- return sorted.filter(c=>terms.every(t=>normalize([c.name,c.city,c.cp].join(' ')).includes(t))&&
+ return sorted.filter(c=>matchesSearch(query,c.name,c.city,c.cp)&&
   (!area||c.area===area)&&(!family||c.family===family)&&(!mission||c[mission])&&(!status||c.status===status));
 }
 function action(label,url,primary=false){
