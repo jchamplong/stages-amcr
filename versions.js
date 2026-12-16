@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.6.7', date: '16 décembre 2026', changes: ['Noms d’entreprises cliquables sur la carte à fort zoom.']},
   {version: '1.6.6', date: '16 décembre 2026', changes: ['Vérification des doublons pendant la création d’une fiche entreprise.']},
   {version: '1.6.5', date: '16 décembre 2026', changes: ['Recherche plus souple pour les sigles et noms d’entreprises avec ponctuation.']},
   {version: '1.6.4', date: '16 décembre 2026', changes: ['Renouvellement de la session enseignant avant l’enregistrement des fiches.']},
