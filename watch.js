@@ -44,7 +44,7 @@ async function renderWatchDiagnostics(){
     const format=value=>value?new Date(value).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'—';
     for(const source of sources){
       const entry=document.createElement('li');
-      entry.textContent=({Ingrop:'Ingérop',StaubliGroup:'Stäubli'}[source.company]||source.company)+' · Dernier passage réussi : '+format(source.last_success_at)+' · Dernière erreur : '+format(source.last_error_at);
+      entry.textContent=({Ingrop:'Ingérop'}[source.company]||source.company)+' · Dernier passage réussi : '+format(source.last_success_at)+' · Dernière erreur : '+format(source.last_error_at);
       list.append(entry);
     }
     if(!sources.length) list.textContent='Aucun passage enregistré pour les sources automatiques.';
