@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.6.3', date: '16 décembre 2026', changes: ['Recherche dans l’Annuaire des entreprises, choix de l’établissement et recherche Web depuis une fiche.']},
   {version: '1.6.2', date: '16 décembre 2026', changes: ['Accès direct à Ma prospection et filtre des candidatures par état ou relance.']},
   {version: '1.6.1', date: '16 décembre 2026', changes: ['Recentrage de la veille automatique des stages sur Ingérop et Artelia.']},
   {version: '1.6.0', date: '16 décembre 2026', changes: ['Publication de l’annuaire avec aperçu.', 'Favoris, suivi des candidatures et relances sur l’appareil.', 'Informations d’accueil en stage et état de la veille.']},
