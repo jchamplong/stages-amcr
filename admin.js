@@ -91,6 +91,7 @@ async function reloadAdmin(){
   adminRows=await fetchRows(adminTable,adminTable==='establishments'?'id,data,published':'*',true);
   refreshFilterOptions();
   adminOptions();
+  adminForm.dispatchEvent(new Event('amcr-company-import'));
   document.querySelector('#admin-message').textContent=adminRows.length+' fiches.';
 }
 function registryLookup(form, updateStatus){
@@ -174,6 +175,7 @@ function registryLookup(form, updateStatus){
           for(const [key,value] of Object.entries(imported))if(value)field(key).value=value;
           if(state!=='Actif'&&field('status').value==='Retenu')field('status').value='À confirmer';
           updateStatus();
+          form.dispatchEvent(new Event('amcr-company-import'));
           refreshWeb();
           results.replaceChildren();
           message.textContent='Établissement repris dans la fiche. Vérifie l’activité AMCR et enregistre la fiche.'+
@@ -190,7 +192,63 @@ function registryLookup(form, updateStatus){
   postcode.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();search.click();}});
   form.prepend(panel);
 }
+function findDuplicateCompanies(rows, fields){
+  const key=value=>normalize(value).replace(/ /g,'');
+  const identifier=value=>String(value??'').replace(/[\s.-]/g,'');
+  const name=key(fields.name);
+  const city=key(fields.city);
+  const postcode=key(fields.cp);
+  const siret=identifier(fields.siret);
+  return rows.flatMap(row=>{
+    const data=row.data;
+    const sameSiret=/^\d{14}$/.test(siret)&&identifier(data.siret)===siret;
+    const sameName=name.length>=2&&key(data.name)===name;
+    if(!sameSiret&&!sameName)return [];
+    const samePlace=(postcode&&postcode===key(data.cp))||(city&&city===key(data.city));
+    return [{row,rank:sameSiret?0:samePlace?1:2}];
+  }).sort((a,b)=>a.rank-b.rank);
+}
+function showDuplicateCheck(form){
+  const panel=document.createElement('section');
+  panel.className='panel';
+  const notice=document.createElement('p');
+  notice.setAttribute('role','status');
+  const matches=document.createElement('ul');
+  panel.append(notice,matches);
+  form.elements.namedItem('name').parentElement.after(panel);
+  const refresh=()=>{
+    if(!panel.isConnected)return;
+    const fields=Object.fromEntries(new FormData(form));
+    const duplicates=findDuplicateCompanies(adminRows,fields);
+    matches.replaceChildren();
+    notice.textContent=duplicates.length
+      ? 'Doublons possibles dans l’annuaire ('+duplicates.length+'). Vérifie le SIRET et l’adresse.'
+      : 'Aucune fiche avec le même nom ou SIRET dans la liste chargée.';
+    panel.hidden=!String(fields.name||fields.siret||'').trim();
+    for(const {row,rank} of duplicates){
+      const {data}=row;
+      const item=document.createElement('li');
+      const open=document.createElement('button');
+      open.type='button';
+      open.textContent='Ouvrir la fiche existante';
+      open.onclick=()=>{
+        if(saving||!window.confirm('Ouvrir la fiche existante et quitter cette saisie ?'))return;
+        adminList.value=String(row.id);
+        openEditor(row);
+        form.elements.namedItem('name').focus();
+      };
+      item.append([rank===0?'Même SIRET':rank===1?'Même nom et même secteur géographique':'Même nom',data.name,data.city,data.cp,data.siret,data.status].filter(Boolean).join(' · ')+' ',open);
+      matches.append(item);
+    }
+  };
+  form.addEventListener('input',refresh,{signal:editorListeners.signal});
+  form.addEventListener('amcr-company-import',refresh,{signal:editorListeners.signal});
+  refresh();
+}
+let editorListeners;
 function openEditor(row){
+  editorListeners?.abort();
+  editorListeners=new AbortController();
   saveMessage.textContent='';
   editing=row;
   const isCompany=adminTable==='establishments';
@@ -233,6 +291,7 @@ function openEditor(row){
     }
     updateStatus();
     registryLookup(adminForm,updateStatus);
+    if(!row)showDuplicateCheck(adminForm);
   }
   const button=document.createElement('button');button.type='submit';button.textContent='Enregistrer';adminForm.append(button);
 }
