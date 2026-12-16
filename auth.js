@@ -9,10 +9,52 @@ function remember(value) {
   if (value) localStorage.setItem(authKey, JSON.stringify(value));
   else localStorage.removeItem(authKey);
 }
+let pendingSessionRefresh;
+function sessionExpiredError() {
+  return Object.assign(new Error('Ta session a expiré. Reconnecte-toi pour enregistrer. La saisie est toujours dans le formulaire.'), {status:401});
+}
+async function refreshSessionIfNeeded(rejectedToken) {
+  if (pendingSessionRefresh) return pendingSessionRefresh;
+  if (!session) throw sessionExpiredError();
+  if (rejectedToken ? session.access_token !== rejectedToken : session.expires_at * 1000 > Date.now() + 30000) return session;
+  if (!session.refresh_token) throw sessionExpiredError();
+  const previous = session;
+  pendingSessionRefresh = (async () => {
+    try {
+      const updated = await supabase('/auth/v1/token?grant_type=refresh_token',{refresh_token:previous.refresh_token},'POST',false);
+      if (session !== previous) throw sessionExpiredError();
+      remember(updated);
+      return session;
+    } catch (error) {
+      if ([400,401,403].includes(error.status)) {
+        if (session === previous) remember(null);
+        throw sessionExpiredError();
+      }
+      throw error;
+    } finally { pendingSessionRefresh = null; }
+  })();
+  return pendingSessionRefresh;
+}
 async function supabase(path, body, method = body === undefined ? 'GET' : 'POST', authenticated = true, prefer) {
+  if (authenticated) await refreshSessionIfNeeded();
+  const token = authenticated ? session?.access_token : null;
+  try {
+    return await supabaseRequest(path,body,method,token,prefer);
+  } catch (error) {
+    if (!token || error.status !== 401) throw error;
+    await refreshSessionIfNeeded(token);
+    try {
+      return await supabaseRequest(path,body,method,session?.access_token,prefer);
+    } catch (retryError) {
+      if (retryError.status === 401) throw sessionExpiredError();
+      throw retryError;
+    }
+  }
+}
+async function supabaseRequest(path, body, method, token, prefer) {
   const headers = { apikey: settings.key };
   if (prefer) headers.Prefer = prefer;
-  if (authenticated && session) headers.Authorization = 'Bearer ' + session.access_token;
+  if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(new URL(path, settings.url), {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
@@ -28,14 +70,7 @@ async function restoreSession() {
     remember({access_token:params.get('access_token'),refresh_token:params.get('refresh_token'),expires_at:Number(params.get('expires_at'))});
     history.replaceState(null,'',location.pathname+location.search);
   }
-  if (session?.refresh_token && !(session.expires_at * 1000 > Date.now() + 30000)) {
-    try {
-      remember(await supabase('/auth/v1/token?grant_type=refresh_token',{refresh_token:session.refresh_token},'POST',false));
-    } catch (error) {
-      if ([400,401,403].includes(error.status)) remember(null);
-      throw error;
-    }
-  }
+  if (session) await refreshSessionIfNeeded();
   return session;
 }
 async function membership(user) {
