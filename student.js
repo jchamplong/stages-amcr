@@ -15,9 +15,15 @@ function renderTracking() {
   const records = Object.values(tracking()).sort((a,b) => (a.date || '9999').localeCompare(b.date || '9999'));
   const due = records.filter(record => record.date && record.date <= dayInFrance() && !['Refus','Stage trouvé'].includes(record.status));
   byId('student-tracking-due').textContent = due.length ? ' · ' + due.length + ' à relancer' : '';
+  const filter = byId('student-tracking-filter');
+  const selected = filter?.value || '';
+  const visible = selected === 'due' ? due : records.filter(record => !selected || record.status === selected);
+  const count = byId('student-tracking-count');
+  if (count) count.textContent = visible.length + ' sur ' + records.length + ' entreprise(s) suivie(s)';
   panel.replaceChildren();
-  if (!records.length) panel.textContent = 'Ouvre une fiche entreprise pour l’ajouter à tes favoris.';
-  for (const record of records) {
+  if (!records.length) panel.textContent = 'Ouvre une fiche entreprise puis enregistre-la dans « Ma prospection ».';
+  else if (!visible.length) panel.textContent = 'Aucune entreprise pour ce filtre.';
+  for (const record of visible) {
     const row = document.createElement('p');
     const label = document.createElement('button');
     label.type = 'button';
@@ -123,4 +129,17 @@ function showStudentVersion(snapshot) {
 }
 releasePreview.onclick = () => requestStudentPublication(false);
 releasePublish.onclick = () => { if (previewToken) requestStudentPublication(true); };
+const trackingFilter = byId('student-tracking-filter');
+if (trackingFilter) {
+  trackingFilter.append(new Option('Tous les états',''), new Option('À relancer','due'),
+    ...studentStatuses.map(status => new Option(status,status)));
+  trackingFilter.onchange = renderTracking;
+}
+const openTracking = byId('open-tracking');
+if (openTracking) openTracking.onclick = () => {
+  renderTracking();
+  byId('student-tracking').open = true;
+  byId('student-tracking-summary').focus({preventScroll:true});
+  byId('student-tracking').scrollIntoView({block:'start'});
+};
 renderTracking();
