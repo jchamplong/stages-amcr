@@ -63,10 +63,10 @@ function refreshFilterOptions(){
   }
 }
 function adminOptions(){
-  const q=normalize(document.querySelector('#admin-query').value);
+  const q=document.querySelector('#admin-query').value;
   const selected=adminList.value;
   const rows=adminRows.filter(row=>{
-    if(!normalize(row.data?.name||row.title).includes(q))return false;
+    if(!matchesSearch(q,row.data?.name||row.title,row.data?.city,row.data?.cp))return false;
     if(adminTable!=='establishments')return true;
     const data=row.data;
     const {status,completeness,area,family}=validationFilters;
@@ -120,6 +120,7 @@ function registryLookup(form, updateStatus){
     }
     const compact=terms.replace(/\s/g,'');
     if(/^\d{9}(\d{5})?$/.test(compact))terms=compact;
+    if(!/^\d{9}(\d{5})?$/.test(terms))terms=terms.replace(/\./g,'').replace(/[\p{P}\p{S}]+/gu,' ').trim();
     if(terms.length<2){message.textContent='Saisis un nom, un identifiant ou un lien de l’Annuaire des entreprises.';return;}
     search.disabled=true;
     results.replaceChildren();
