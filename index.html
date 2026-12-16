@@ -41,8 +41,11 @@
 <section class="panel opportunities" id="stages" aria-label="Offres de stage et candidatures spontanées" hidden><div id="offers"></div></section>
 <section class="panel opportunities" id="login" hidden><form id="login-form"><label>Adresse e-mail autorisée<input type="email" name="email" required></label><label>Mot de passe <input name="password" type="password" autocomplete="current-password"></label> <button type="button" class="password-visibility">Afficher le mot de passe</button>
 <button type="submit" value="password">Se connecter avec un mot de passe</button> <button type="submit" value="email" formnovalidate>Recevoir un lien de connexion</button></form></section>
+<details class="panel opportunities" id="student-tracking"><summary>Mes favoris et candidatures<span id="student-tracking-due"></span></summary><p>Ton suivi reste sur ce navigateur. Les relances à faire s’affichent ici.</p><div id="student-tracking-list"></div></details>
 <section id="pilot"><p>Annuaire étudiant · Le statut « Retenu » indique un établissement actif dont l’activité correspond au BTS AMCR.</p></section>
 <details id="admin" class="panel opportunities" hidden><summary>Administration</summary><label>Table<select id="admin-table"><option value="establishments">Entreprises</option><option value="internship_offers">Offres de stage</option></select></label><label>Rechercher une fiche<input id="admin-query" type="search"></label><label>Fiche à modifier<select id="admin-list" size="5"></select></label><button type="button" id="admin-new">Ajouter une fiche</button><p id="admin-message" role="status"></p><form id="admin-form"></form></details>
+<details id="student-publication" class="panel opportunities" hidden><summary>Publier pour les étudiants</summary><p>Enregistre les fiches dans l’administration, puis vérifie la liste des changements avant de publier.</p><button id="release-preview" type="button">Prévisualiser les changements</button> <button id="release-publish" type="button" hidden>Confirmer la publication</button><p id="release-message" role="status"></p><ul id="release-changes"></ul></details>
+<p id="work-version" class="meta"></p>
 <details id="teachers" class="panel opportunities" hidden><summary>Accès enseignants</summary>
 <p>Autorise l’adresse professionnelle du collègue, puis génère le lien à lui envoyer.</p>
 <form id="teacher-form"><label>Adresse e-mail professionnelle <input name="email" type="email" required></label> <button>Autoriser l’accès</button></form>
@@ -67,6 +70,7 @@
 </form>
 <p id="watch-analysis" role="status"></p>
 <p id="watch-message" role="status"></p>
+<div id="watch-diagnostics"></div>
 <div id="watch-results"></div>
 </details>
 <p id="sync-info" role="status" class="meta">Chargement de l’annuaire…</p><form class="filters" id="filters"><label>Entreprise, commune ou code postal<input id="query" type="search" placeholder="Annecy, 74000…"></label><label>Département ou canton<select id="area"></select></label><label>Activité<select id="family"></select></label><label>Mission<select id="mission"><option value="">Toutes</option><option value="be">Bureau d’études</option><option value="work">Atelier / pose</option></select></label><label>Statut<select id="status"><option value="">Tous</option><option selected>Retenu</option><option>À confirmer</option></select></label><button type="reset">Réinitialiser</button></form>
@@ -219,10 +223,15 @@ function showCompanyDialog(company){
  add('Téléphone',contactValues(company.phone).map(value=>action(value,'tel:'+value.replace(/[^+\d]/g,''))).join(''));
  add('Courriel',contactValues(company.email).map(value=>action(value,'mailto:'+value)).join(''));
  add('Site internet',company.site?action('Site de l’entreprise',company.site):'');
+ add('Missions de stage proposées',text(company.stage_missions));
+ add('Période d’accueil',text(company.stage_period));
+ add('Accueil pendant huit semaines',text(company.stage_duration));
+ add('Informations de stage vérifiées le',text(company.stage_checked_on?.split('-').reverse().join('/')));
  add('Missions',text([company.be?'Bureau d’études':'',company.work?'Atelier / pose':''].filter(Boolean).join(' · ')));
  byId('company-dialog-body').innerHTML=`<h2 id="company-dialog-title">${text(company.name)}</h2><dl>${fields.join('')}</dl>
  <p class="meta">${text(company.precision||'À localiser')}${!company.address&&company.precision!=='Adresse géocodée'?' · Confirmer l’adresse avant de partir.':''}</p>
  <div class="links">${directionsFor(company)}${company.source?action('Voir la source',company.source):''}</div>`;
+ renderStudentCompany(company);
  byId('company-dialog').showModal();
 }
 byId('company-dialog-body').onclick=async event=>{
@@ -412,7 +421,9 @@ function showOffers(offers){
  panel.innerHTML=offers.length?`<ul>${offers.map(o=>`<li><strong>${text(o.title)}</strong> · ${text(o.place)}<p>${text(o.description)}</p>${action(o.kind==='stage'?'Annonce employeur':'Page recrutement',o.link)}</li>`).join('')}</ul>`:'<p>Aucune annonce publiée actuellement.</p>';
 }
 function apply(snapshot){
- setCompanies(snapshot.companies);showOffers(snapshot.offers);
+ allCompaniesForTracking = snapshot.companies;
+ setCompanies(snapshot.companies);
+ showOffers(snapshot.offers.filter(offer => !offer.expires_on || offer.expires_on >= dayInFrance()));
 }
 async function fetchRows(table, select, includeDrafts=false){
  const records=[];
@@ -453,9 +464,12 @@ async function initialize(){
  byId('login').hidden=true;byId('logout').hidden=false;
  const canEdit=role==='admin'||role==='teacher';
  byId('admin').hidden=!canEdit;
+ byId('student-publication').hidden=!canEdit;
+ if(canEdit)currentStudentRelease().then(({snapshot})=>showStudentVersion(snapshot)).catch(()=>{});
  if(typeof refreshWatchAccess==='function')refreshWatchAccess(canEdit);
  byId('teachers').hidden=role!=='admin'||sessionLevel()!=='aal2';
  byId('open-login').hidden=true;
+ if(!canEdit){await loadPilotDirectory();return;}
  try{cached=JSON.parse(localStorage.getItem(snapshotKey)||'null');}catch{}
  if(cached){
   apply(cached);
@@ -509,17 +523,10 @@ byId('logout').onclick=async()=>{
 async function loadPilotDirectory(){
  const status=byId('sync-info');
  try{
-  const response=await fetch('./pilot-data.json',{cache:'no-store'});
-  if(!response.ok)throw new Error('Données indisponibles');
-  const snapshot=await response.json();
+  const {snapshot,origin}=await currentStudentRelease();
   apply(snapshot);
-  byId('directory-version').textContent='Annuaire étudiant · version '+(snapshot.version||1)+' · données du '+new Date(snapshot.updated+'T12:00:00').toLocaleDateString('fr-FR')+'.';
-  const updated=new Date(snapshot.updated+'T12:00:00').toLocaleDateString('fr-FR');
-  status.textContent=`${snapshot.companies.length} établissements · Copie Supabase du ${updated}.`;
-  const note=document.createElement('p');
-  note.className='meta';
-  note.textContent='Annonces importées pour le pilote. Vérifiez la disponibilité et les dates auprès de l’employeur.';
-  byId('offers').prepend(note);
+  showStudentVersion(snapshot);
+  status.textContent=`${snapshot.companies.length} établissements · ${origin}.`;
  }catch{
   apply({companies:[],offers:[]});
   status.textContent='Impossible de charger l’annuaire. Réessaie avec une connexion Internet.';
@@ -591,4 +598,4 @@ refreshInstallControls();
 if('serviceWorker'  in navigator&&/^https?:$/.test(location.protocol)){
  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
 }
-</script><script src="./admin.js"></script><script src="./watch.js"></script></body></html>
+</script><script src="./student.js"></script><script src="./admin.js"></script><script src="./watch.js"></script></body></html>
