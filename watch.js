@@ -29,12 +29,30 @@ function refreshWatchAccess(canEdit){
     if(!row)return;
     const date=new Date(row.updated_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'});
     const change=row.changed_table==='internship_offers'?'offres':row.changed_table==='establishments'?'entreprises':'activation du suivi';
-    document.querySelector('#directory-version').textContent='Base Supabase · révision '+row.version+' · '+date+' ('+change+').'+(row.registry_checked_at?' Dernier contrôle du registre le '+new Date(row.registry_checked_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})+'.':'');
+    document.querySelector('#work-version').textContent='Base Supabase · révision '+row.version+' · '+date+' ('+change+').'+(row.registry_checked_at?' Dernier contrôle du registre le '+new Date(row.registry_checked_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})+'.':'');
   }).catch(()=>{});
   if(canEdit&&watchPanel.open)loadWatch().catch(reportWatchError);
 }
 function reportWatchError(){watchMessage.textContent='Veille indisponible. Recharge la page ou reconnecte-toi.';}
+async function renderWatchDiagnostics(){
+  const panel=document.querySelector('#watch-diagnostics');
+  try {
+    const {sources,pending}=await supabase('/rest/v1/rpc/amcr_offer_watch_status',{});
+    const summary=document.createElement('p');
+    summary.textContent=pending+' suggestion(s) à examiner'+(pending>100?' · 100 affichées ci-dessous.':'.');
+    const list=document.createElement('ul');
+    const format=value=>value?new Date(value).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'—';
+    for(const source of sources){
+      const entry=document.createElement('li');
+      entry.textContent=({Ingrop:'Ingérop',StaubliGroup:'Stäubli'}[source.company]||source.company)+' · Dernier passage réussi : '+format(source.last_success_at)+' · Dernière erreur : '+format(source.last_error_at);
+      list.append(entry);
+    }
+    if(!sources.length) list.textContent='Aucun passage enregistré pour les sources automatiques.';
+    panel.replaceChildren(summary,list);
+  } catch { panel.textContent='État des sources indisponible.'; }
+}
 async function loadWatch(){
+  void renderWatchDiagnostics();
   const rows=await supabase('/rest/v1/amcr_watch?select=id,kind,title,department,source,evidence,detected_at&state=eq.pending&order=detected_at.desc&limit=100');
   watchList.replaceChildren();
   if(!rows.length)watchList.textContent='Aucune suggestion à examiner.';
