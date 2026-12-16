@@ -9,11 +9,12 @@ adminForm.after(saveMessage);
 let saving = false;
 const companyFields = {
   status:'Statut de la fiche',registry_status:'Situation au registre',registry_checked_on:'Date de vérification',registry_source:'Lien vers le registre',siret:'SIRET',registry_id:'Identifiant étranger',name:'Nom',area:'Département ou canton',city:'Commune',cp:'Code postal',address:'Adresse',
-  family:'Famille d’activité',activity:'Activité détaillée',precision:'Précision',
+  family:'Famille d’activité',activity:'Activité détaillée',precision:'Précision',stage_missions:'Missions de stage proposées',stage_period:'Période d’accueil',stage_duration:'Accueil de huit semaines',stage_checked_on:'Date de vérification des informations de stage',
   lon:'Longitude',lat:'Latitude',contact:'Contacts (séparés par des points-virgules)',phone:'Téléphones (séparés par des points-virgules)',email:'Courriels (séparés par des points-virgules)',site:'Site',source:'Source',be:'Bureau d’études',work:'Atelier / pose'
 };
 const offerFields = {title:'Titre',place:'Lieu',description:'Description',kind:'Type',link:'Lien',reviewed_on:'Dernière vérification',expires_on:'Expiration'};
 const selections = {
+  stage_duration:['À confirmer','Possible','Impossible'],
   family:['Charpente / structures','Métallerie / serrurerie','Bureau d’études structures','Activité connexe / à préciser'],
   status:['À confirmer','Retenu','Écarté'],registry_status:['Non confirmé','Actif','Fermé'],kind:['stage','spontaneous'],
   precision:['Adresse géocodée','Commune · approximatif','À localiser']
@@ -97,7 +98,7 @@ function openEditor(row){
   editing=row;
   const isCompany=adminTable==='establishments';
   const values=row?.data||row||{};
-  const fields={...(isCompany?companyFields:offerFields),published:'Visible par les étudiants'};
+  const fields={...(isCompany?companyFields:offerFields),published:'Inclure dans la prochaine publication étudiante'};
   adminForm.replaceChildren();
   for(const [key,name] of Object.entries(fields)){
     const label=document.createElement('label');
@@ -111,7 +112,7 @@ function openEditor(row){
       field.type='checkbox';field.checked=Boolean(key==='published'?row?.published:values[key]);
     }else{
       field.value=values[key]??'';
-      if(['reviewed_on','expires_on','registry_checked_on'].includes(key)) field.type='date';
+      if(['reviewed_on','expires_on','registry_checked_on','stage_checked_on'].includes(key)) field.type='date';
       if(['name','title'].includes(key))field.required=true;
     }
     label.append(field);adminForm.append(label);
