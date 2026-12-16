@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.6.1', date: '16 décembre 2026', changes: ['Recentrage de la veille automatique des stages sur Ingérop et Artelia.']},
   {version: '1.6.0', date: '16 décembre 2026', changes: ['Publication de l’annuaire avec aperçu.', 'Favoris, suivi des candidatures et relances sur l’appareil.', 'Informations d’accueil en stage et état de la veille.']},
   {version: '1.5.2', date: '16 décembre 2026', changes: ['Logo BTS AMCR Monge Sup et commandes d’en-tête réorganisées pour ordinateur et mobile.']},
   {version: '1.5.1', date: '15 décembre 2026', changes: ['Recherche quotidienne des offres de stage AMCR en Savoie et Haute-Savoie depuis trois pages carrières.']},
