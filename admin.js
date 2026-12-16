@@ -8,7 +8,7 @@ saveMessage.setAttribute('aria-atomic','true');
 adminForm.after(saveMessage);
 let saving = false;
 const companyFields = {
-  status:'Statut de la fiche',registry_status:'Situation au registre',registry_checked_on:'Date de vérification',registry_source:'Lien vers le registre',siret:'SIRET',registry_id:'Identifiant étranger',name:'Nom',area:'Département ou canton',city:'Commune',cp:'Code postal',address:'Adresse',
+  status:'Statut de la fiche',registry_status:'Situation au registre',registry_checked_on:'Date de vérification',registry_source:'Lien vers le registre',siret:'SIRET',registry_ape:'Code APE au registre',registry_id:'Identifiant étranger',name:'Nom',area:'Département ou canton',city:'Commune',cp:'Code postal',address:'Adresse',
   family:'Famille d’activité',activity:'Activité détaillée',precision:'Précision',stage_missions:'Missions de stage proposées',stage_period:'Période d’accueil',stage_duration:'Accueil de huit semaines',stage_checked_on:'Date de vérification des informations de stage',
   lon:'Longitude',lat:'Latitude',contact:'Contacts (séparés par des points-virgules)',phone:'Téléphones (séparés par des points-virgules)',email:'Courriels (séparés par des points-virgules)',site:'Site',source:'Source',be:'Bureau d’études',work:'Atelier / pose'
 };
@@ -93,6 +93,102 @@ async function reloadAdmin(){
   adminOptions();
   document.querySelector('#admin-message').textContent=adminRows.length+' fiches.';
 }
+function registryLookup(form, updateStatus){
+  const field=key=>form.elements.namedItem(key);
+  const panel=document.createElement('fieldset');
+  panel.innerHTML='<legend>Rechercher l’entreprise</legend><label>Nom, SIREN, SIRET ou lien officiel <input type="search"></label><label>Code postal (facultatif) <input type="search" inputmode="numeric" maxlength="5"></label><button type="button">Chercher dans l’Annuaire des entreprises</button> <a target="_blank" rel="noopener noreferrer">Rechercher sur le Web ↗</a><p role="status"></p><div></div>';
+  const [query,postcode]=panel.querySelectorAll('input');
+  const search=panel.querySelector('button');
+  const web=panel.querySelector('a');
+  const message=panel.querySelector('p');
+  const results=panel.querySelector('div');
+  query.value=field('siret').value||field('name').value;
+  postcode.value=field('cp').value;
+  const refreshWeb=()=>{
+    web.href='https://www.google.com/search?'+new URLSearchParams({q:[field('name').value||query.value,field('cp').value,field('city').value].filter(Boolean).join(' ')});
+  };
+  panel.addEventListener('input',refreshWeb);
+  web.addEventListener('focus',refreshWeb);
+  web.addEventListener('click',refreshWeb);
+  refreshWeb();
+  search.onclick=async()=>{
+    let terms=query.value.trim();
+    if(/^https?:\/\//i.test(terms)){
+      let url;
+      try{url=new URL(terms);}catch{}
+      terms=url?.hostname==='annuaire-entreprises.data.gouv.fr' ? url.pathname.match(/(?:^|[-/])(\d{14}|\d{9})\/?$/)?.[1]||'' : '';
+    }
+    const compact=terms.replace(/\s/g,'');
+    if(/^\d{9}(\d{5})?$/.test(compact))terms=compact;
+    if(terms.length<2){message.textContent='Saisis un nom, un identifiant ou un lien de l’Annuaire des entreprises.';return;}
+    search.disabled=true;
+    results.replaceChildren();
+    message.textContent='Recherche en cours…';
+    const params=new URLSearchParams({q:terms,per_page:'10'});
+    if(!/^\d{9}(\d{5})?$/.test(terms)&&/^\d{5}$/.test(postcode.value.trim()))params.set('code_postal',postcode.value.trim());
+    try{
+      const response=await fetch('https://recherche-entreprises.api.gouv.fr/search?'+params,{signal:AbortSignal.timeout(10000)});
+      if(!response.ok)throw new Error('Recherche indisponible');
+      const payload=await response.json();
+      const candidates=new Map();
+      for(const company of payload.results){
+        for(const site of [...(company.matching_etablissements||[]),company.siege]){
+          if(!/^\d{14}$/.test(site?.siret)||candidates.has(site.siret))continue;
+          if(terms.length===14&&/^\d+$/.test(terms)&&site.siret!==terms)continue;
+          if(params.has('code_postal')&&site.code_postal!==params.get('code_postal'))continue;
+          candidates.set(site.siret,{company,site});
+        }
+      }
+      message.textContent=candidates.size
+        ? candidates.size+' établissement(s) affiché(s). Compare les adresses avant de choisir.'
+        : 'Aucun établissement trouvé. Essaie un nom plus court, retire le code postal ou saisis le SIRET.';
+      for(const {company,site} of candidates.values()){
+        const state=site.etat_administratif==='A'?'Actif':site.etat_administratif==='F'?'Fermé':'Non confirmé';
+        const name=company.nom_complet||company.nom_raison_sociale||field('name').value;
+        const row=document.createElement('p');
+        row.textContent=[name,site.adresse||[site.code_postal,site.libelle_commune].filter(Boolean).join(' '),'SIRET '+site.siret,state,site.activite_principale&&'APE '+site.activite_principale].filter(Boolean).join(' · ')+' ';
+        const choose=document.createElement('button');
+        choose.type='button';
+        choose.textContent='Utiliser cet établissement';
+        choose.onclick=()=>{
+          if(saving||!panel.isConnected)return;
+          const cp=site.code_postal;
+          const city=site.libelle_commune;
+          const address=site.geo_adresse||site.adresse;
+          const previousAddress=normalize(field('address').value).trim();
+          const changedAddress=address&&(!previousAddress||!normalize(address).includes(previousAddress));
+          const changedLocation=changedAddress||(cp&&cp!==field('cp').value)||(city&&normalize(city)!==normalize(field('city').value));
+          if(changedLocation){
+            const lat=site.latitude;
+            const lon=site.longitude;
+            const hasPosition=lat!=null&&lon!=null&&String(lat).trim()!==''&&String(lon).trim()!==''&&Number.isFinite(Number(lat))&&Number.isFinite(Number(lon));
+            field('lat').value=hasPosition?lat:'';
+            field('lon').value=hasPosition?lon:'';
+            field('precision').value=hasPosition?'Commune · approximatif':'À localiser';
+          }
+          const department=site.departement;
+          const area=department&&(adminRows.find(row=>row.data?.area?.startsWith(department+' · '))?.data.area||department);
+          const imported={name,siret:site.siret,registry_status:state,registry_source:'https://annuaire-entreprises.data.gouv.fr/etablissement/'+site.siret,
+            registry_checked_on:new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Paris'}),cp,city,address,area,registry_ape:site.activite_principale||company.activite_principale};
+          for(const [key,value] of Object.entries(imported))if(value)field(key).value=value;
+          if(state!=='Actif'&&field('status').value==='Retenu')field('status').value='À confirmer';
+          updateStatus();
+          refreshWeb();
+          results.replaceChildren();
+          message.textContent='Établissement repris dans la fiche. Vérifie l’activité AMCR et enregistre la fiche.'+
+            (changedLocation?' L’adresse a changé. Vérifie sa position sur la carte.':'');
+        };
+        row.append(choose);
+        results.append(row);
+      }
+    }catch{
+      message.textContent='L’Annuaire des entreprises est indisponible. Réessaie ou utilise la recherche Web.';
+    }finally{search.disabled=false;}
+  };
+  query.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();search.click();}});
+  postcode.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();search.click();}});
+  form.prepend(panel);
+}
 function openEditor(row){
   saveMessage.textContent='';
   editing=row;
@@ -135,8 +231,9 @@ function openEditor(row){
       adminForm.elements.namedItem(key).addEventListener('input',updateStatus);
     }
     updateStatus();
+    registryLookup(adminForm,updateStatus);
   }
-  const button=document.createElement('button');button.textContent='Enregistrer';adminForm.append(button);
+  const button=document.createElement('button');button.type='submit';button.textContent='Enregistrer';adminForm.append(button);
 }
 function reportAdmin(error){document.querySelector('#admin-message').textContent=error.message;}
 adminList.onchange=()=>openEditor(adminRows.find(row=>String(row.id)===adminList.value));
@@ -148,7 +245,7 @@ adminForm.onsubmit=async event=>{
   event.preventDefault();
   if(saving)return;
   saving=true;
-  const button=adminForm.querySelector('button');
+  const button=adminForm.querySelector('button[type="submit"]');
   const controls=[button,adminList,document.querySelector('#admin-new'),document.querySelector('#admin-table')];
   controls.forEach(control=>control.disabled=true);
   saveMessage.textContent='Enregistrement en cours…';
@@ -176,6 +273,7 @@ adminForm.onsubmit=async event=>{
         values.audit_reason=values.status==='Retenu'?'Établissement actif et activité AMCR validés par l’administration':
           values.status==='À confirmer'?'Fiche à réexaminer par l’administration':'Fiche écartée par l’administration';
       }
+      if(/^\d{14}$/.test(values.siret))values.siren=values.siret.slice(0,9);
       payload={data:{...editing?.data,...values},published};
     }else{
       values.reviewed_on ||= new Date().toISOString().slice(0,10);
