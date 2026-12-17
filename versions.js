@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.6.9', date: '17 décembre 2026', changes: ['Import groupé des coordonnées et de l’adresse avec aperçu des sources.']},
   {version: '1.6.8', date: '17 décembre 2026', changes: ['Fiches entreprises regroupées par thème, suggestions de départements et recherche assistée des coordonnées.']},
   {version: '1.6.7', date: '16 décembre 2026', changes: ['Noms d’entreprises cliquables sur la carte à fort zoom.']},
   {version: '1.6.6', date: '16 décembre 2026', changes: ['Vérification des doublons pendant la création d’une fiche entreprise.']},
