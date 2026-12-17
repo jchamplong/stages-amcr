@@ -246,6 +246,13 @@ function showDuplicateCheck(form){
   refresh();
 }
 let editorListeners;
+const companySections={
+  'Identification et adresse':'name area city cp address',
+  'Vérification et publication':'siret registry_id registry_status registry_checked_on registry_source registry_ape status published',
+  'Coordonnées et sources':'contact phone email site source',
+  'Activité et accueil en stage':'family activity be work stage_missions stage_period stage_duration stage_checked_on',
+  'Position sur la carte':'precision lat lon'
+};
 function openEditor(row){
   editorListeners?.abort();
   editorListeners=new AbortController();
@@ -255,22 +262,43 @@ function openEditor(row){
   const values=row?.data||row||{};
   const fields={...(isCompany?companyFields:offerFields),published:'Inclure dans la prochaine publication étudiante'};
   adminForm.replaceChildren();
-  for(const [key,name] of Object.entries(fields)){
-    const label=document.createElement('label');
-    label.textContent=name;
-    const field=document.createElement(selections[key]?'select':'input');
-    field.name=key;
-    if(selections[key]){
-      for(const value of selections[key])field.add(new Option(value,value));
-      field.value=values[key]||selections[key][0];
-    }else if(['be','work','published'].includes(key)){
-      field.type='checkbox';field.checked=Boolean(key==='published'?row?.published:values[key]);
-    }else{
-      field.value=values[key]??'';
-      if(['reviewed_on','expires_on','registry_checked_on','stage_checked_on'].includes(key)) field.type='date';
-      if(['name','title'].includes(key))field.required=true;
+  const sections=isCompany?Object.entries(companySections):[['',Object.keys(fields).join(' ')]];
+  for(const [heading,keys] of sections){
+    const group=heading?document.createElement('fieldset'):adminForm;
+    if(heading){
+      group.className='company-editor-group';
+      const legend=document.createElement('legend');
+      legend.textContent=heading;
+      group.append(legend);
+      adminForm.append(group);
     }
-    label.append(field);adminForm.append(label);
+    for(const key of keys.split(' ')){
+      const name=fields[key];
+      const label=document.createElement('label');
+      label.textContent=name;
+      const field=document.createElement(selections[key]?'select':'input');
+      field.name=key;
+      if(selections[key]){
+        for(const value of selections[key])field.add(new Option(value,value));
+        field.value=values[key]||selections[key][0];
+      }else if(['be','work','published'].includes(key)){
+        field.type='checkbox';field.checked=Boolean(key==='published'?row?.published:values[key]);
+      }else{
+        field.value=values[key]??'';
+        if(['reviewed_on','expires_on','registry_checked_on','stage_checked_on'].includes(key)) field.type='date';
+        if(['name','title'].includes(key))field.required=true;
+      }
+      if(key==='area'){
+        const suggestions=document.createElement('datalist');
+        suggestions.id='company-area-options';
+        const areas=[...new Set(adminRows.map(row=>row.data?.area).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
+        suggestions.replaceChildren(...areas.map(area=>new Option(area,area)));
+        field.setAttribute('list',suggestions.id);
+        group.append(suggestions);
+      }
+      label.append(field);
+      group.append(label);
+    }
   }
   if(isCompany){
     const status=adminForm.elements.namedItem('status');
@@ -292,6 +320,21 @@ function openEditor(row){
     updateStatus();
     registryLookup(adminForm,updateStatus);
     if(!row)showDuplicateCheck(adminForm);
+    const contactHelp=document.createElement('a');
+    contactHelp.target='_blank';
+    contactHelp.rel='noopener noreferrer';
+    contactHelp.textContent='Rechercher les coordonnées avec ChatGPT ↗';
+    const updateContactSearch=()=>{
+      const value=key=>adminForm.elements.namedItem(key).value.trim();
+      const company=[value('name'),value('cp'),value('city'),value('siret')&&'SIRET '+value('siret')].filter(Boolean).join(' · ');
+      contactHelp.hidden=!value('name');
+      const prompt='Recherche les coordonnées professionnelles publiques de cette entreprise : '+company+'. Vérifie que le résultat correspond au bon établissement. Donne le site officiel, le téléphone, le courriel professionnel public et une URL source pour chaque information. Signale les données introuvables ou incertaines.';
+      contactHelp.href='https://chatgpt.com/?'+new URLSearchParams({q:prompt});
+    };
+    adminForm.elements.namedItem('contact').parentElement.before(contactHelp);
+    adminForm.addEventListener('input',updateContactSearch,{signal:editorListeners.signal});
+    adminForm.addEventListener('amcr-company-import',updateContactSearch,{signal:editorListeners.signal});
+    updateContactSearch();
   }
   const button=document.createElement('button');button.type='submit';button.textContent='Enregistrer';adminForm.append(button);
 }
