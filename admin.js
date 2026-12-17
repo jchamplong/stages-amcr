@@ -253,6 +253,61 @@ const companySections={
   'Activité et accueil en stage':'family activity be work stage_missions stage_period stage_duration stage_checked_on',
   'Position sur la carte':'precision lat lon'
 };
+const importContactsFields={site:'Site',phone:'Téléphone',email:'Courriel',address:'Adresse',cp:'Code postal',city:'Commune'};
+function parseContacts(raw,siret){
+  const data=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,''));
+  if(data?.siret&&siret&&String(data.siret).replace(/\s/g,'')!==siret.replace(/\s/g,''))throw new Error('Le SIRET ne correspond pas à la fiche.');
+  const https=value=>{try{return typeof value==='string'&&new URL(value).protocol==='https:';}catch{return false;}};
+  return Object.entries(importContactsFields).flatMap(([key,label])=>{
+    const value=data?.[key]?.valeur;
+    const source=data?.[key]?.source;
+    if(typeof value!=='string'||!value.trim()||!https(source)||(key==='site'&&!https(value)))return [];
+    if(key==='cp'&&!/^\d{4,5}$/.test(value.trim()))return [];
+    return [{key,label,value:value.trim(),source}];
+  });
+}
+function contactImport(form){
+  const panel=document.createElement('details');
+  panel.style.gridColumn='1 / -1';
+  panel.innerHTML='<summary>Importer la réponse de ChatGPT</summary><label>Colle ici le bloc JSON complet <textarea rows="4" spellcheck="false"></textarea></label><button type="button">Prévisualiser</button><p role="status"></p><div></div>';
+  const input=panel.querySelector('textarea'), message=panel.querySelector('p'), preview=panel.querySelector('div');
+  const field=key=>form.elements.namedItem(key);
+  input.oninput=()=>{preview.replaceChildren();message.textContent='';};
+  panel.querySelector('button').onclick=()=>{
+    preview.replaceChildren();
+    let entries;
+    try{entries=parseContacts(input.value,field('siret').value);}
+    catch(error){message.textContent=error instanceof SyntaxError?'Colle le bloc JSON complet.':error.message;return;}
+    message.textContent=entries.length?'Vérifie les sources et coche les valeurs à reprendre.':'Aucune donnée avec une source HTTPS utilisable.';
+    if(!entries.length)return;
+    for(const entry of entries){
+      const current=field(entry.key).value;
+      const row=document.createElement('p'), label=document.createElement('label');
+      const box=document.createElement('input'), link=document.createElement('a');
+      box.type='checkbox';box.checked=!current.trim();
+      entry.box=box;
+      link.href=entry.source;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Voir la source ↗';
+      label.append(box,' '+entry.label+' · '+entry.value+(current?' (actuel : '+current+')':''));
+      row.append(label,' ',link);preview.append(row);
+    }
+    const apply=document.createElement('button');
+    apply.type='button';apply.textContent='Intégrer les champs cochés';
+    apply.onclick=()=>{
+      if(saving||!panel.isConnected)return;
+      const chosen=entries.filter(entry=>entry.box.checked&&field(entry.key).value!==entry.value);
+      if(!chosen.length){message.textContent='Coche une valeur différente de la fiche.';return;}
+      const moved=chosen.some(entry=>['address','cp','city'].includes(entry.key)&&normalize(field(entry.key).value)!==normalize(entry.value));
+      for(const entry of chosen)field(entry.key).value=entry.value;
+      if(moved){field('lat').value='';field('lon').value='';field('precision').value='À localiser';}
+      if(!field('source').value.trim())field('source').value=chosen[0].source;
+      form.dispatchEvent(new Event('amcr-company-import'));
+      preview.replaceChildren();input.value='';
+      message.textContent=chosen.length+' champ(s) repris. Enregistre la fiche.'+(moved?' Vérifie le département et la position sur la carte.':'');
+    };
+    preview.append(apply);
+  };
+  return panel;
+}
 function openEditor(row){
   editorListeners?.abort();
   editorListeners=new AbortController();
@@ -328,10 +383,13 @@ function openEditor(row){
       const value=key=>adminForm.elements.namedItem(key).value.trim();
       const company=[value('name'),value('cp'),value('city'),value('siret')&&'SIRET '+value('siret')].filter(Boolean).join(' · ');
       contactHelp.hidden=!value('name');
-      const prompt='Recherche les coordonnées professionnelles publiques de cette entreprise : '+company+'. Vérifie que le résultat correspond au bon établissement. Donne le site officiel, le téléphone, le courriel professionnel public et une URL source pour chaque information. Signale les données introuvables ou incertaines.';
+      const format=Object.fromEntries(Object.keys(importContactsFields).map(key=>[key,{valeur:null,source:null}]));
+      const prompt='Recherche les coordonnées professionnelles publiques et l’adresse du bon établissement : '+company+
+        '. Réponds uniquement par un bloc JSON conforme à ce modèle : '+JSON.stringify({siret:null,...format})+
+        '. Chaque valeur est du texte et chaque source est l’URL HTTPS qui la confirme. Utilise null pour les informations manquantes ou incertaines. Pour address, donne uniquement le numéro et la voie.';
       contactHelp.href='https://chatgpt.com/?'+new URLSearchParams({q:prompt});
     };
-    adminForm.elements.namedItem('contact').parentElement.before(contactHelp);
+    adminForm.elements.namedItem('contact').parentElement.before(contactHelp,contactImport(adminForm));
     adminForm.addEventListener('input',updateContactSearch,{signal:editorListeners.signal});
     adminForm.addEventListener('amcr-company-import',updateContactSearch,{signal:editorListeners.signal});
     updateContactSearch();
