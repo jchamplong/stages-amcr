@@ -28,11 +28,16 @@ function missingValidation(data){
     [!/^\d{14}$/.test(data.siret||'')&&!String(data.registry_id||'').trim(),'SIRET ou identifiant étranger']
   ].filter(([missing])=>missing).map(([,label])=>label);
 }
+function matchesContactFilter(data, filter){
+  const hasValue=key=>contactValues(data[key]).some(value=>value.trim());
+  if(filter==='none')return !['phone','email','site'].some(hasValue);
+  return !filter||!hasValue(filter);
+}
 const adminFilters=document.createElement('fieldset');
 adminFilters.innerHTML='<legend>Filtres de validation</legend>';
 const validationFilters={};
 for(const [key,label] of Object.entries({
-  status:'Statut', completeness:'Informations de validation', area:'Département ou canton', family:'Type d’activité'
+  status:'Statut', completeness:'Informations de validation', area:'Département ou canton', family:'Type d’activité', contacts:'Coordonnées'
 })){
   const wrapper=document.createElement('label');
   wrapper.textContent=label;
@@ -50,6 +55,7 @@ function refreshFilterOptions(){
   if(adminFilters.hidden)return;
   const options={
     status:selections.status.map(value=>[value,value]),
+    contacts:[['none','Sans téléphone, courriel ni site'],['phone','Sans téléphone'],['email','Sans courriel'],['site','Sans site web']],
     completeness:[['complete','Informations complètes'],['incomplete','Informations manquantes']],
   };
   for(const key of ['area','family']){
@@ -69,10 +75,11 @@ function adminOptions(){
     if(!matchesSearch(q,row.data?.name||row.title,row.data?.city,row.data?.cp))return false;
     if(adminTable!=='establishments')return true;
     const data=row.data;
-    const {status,completeness,area,family}=validationFilters;
+    const {status,completeness,area,family,contacts}=validationFilters;
     return (!status.value||data.status===status.value)
       &&(!area.value||data.area===area.value)
       &&(!family.value||data.family===family.value)
+      &&matchesContactFilter(data,contacts.value)
       &&(!completeness.value||(missingValidation(data).length?'incomplete':'complete')===completeness.value);
   }).sort((a,b)=>(a.data?.name||a.title).localeCompare(b.data?.name||b.title,'fr'));
   adminList.replaceChildren(...rows.map(row=>new Option(row.data
