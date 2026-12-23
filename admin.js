@@ -368,9 +368,12 @@ function openEditor(row){
     const note=document.createElement('p');
     note.className='meta';
     status.parentElement.after(note);
+    let previousStatus=status.value;
     function updateStatus(){
       const retained=status.value==='Retenu';
       if(!retained)publication.checked=false;
+      else if(previousStatus!=='Retenu')publication.checked=true;
+      previousStatus=status.value;
       publication.disabled=!retained;
       const missing=missingValidation(Object.fromEntries(new FormData(adminForm)));
       note.textContent=missing.length?'Informations manquantes : '+missing.join(', ')+'.':retained?'Confirmez l’activité AMCR et renseignez le registre avant d’enregistrer.':'La fiche sera retirée de la vue des étudiants.';
