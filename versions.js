@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.6.11', date: '23 décembre 2026', changes: ['Case de publication étudiante cochée automatiquement lorsqu’une entreprise passe au statut Retenu.']},
   {version: '1.6.10', date: '20 décembre 2026', changes: ['Filtres pour repérer les fiches sans téléphone, courriel ou site web.']},
   {version: '1.6.9', date: '17 décembre 2026', changes: ['Import groupé des coordonnées et de l’adresse avec aperçu des sources.']},
   {version: '1.6.8', date: '17 décembre 2026', changes: ['Fiches entreprises regroupées par thème, suggestions de départements et recherche assistée des coordonnées.']},
