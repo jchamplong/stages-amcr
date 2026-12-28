@@ -1,4 +1,5 @@
 globalThis.AMCR_RELEASES = [
+  {version: '1.6.12', date: '28 décembre 2026', changes: ['Brouillon de candidature personnalisable dans la fiche entreprise.', 'Filtres par moyen de contact et accueil sur huit semaines.', 'Annonce des mises à jour disponibles et de leurs nouveautés.']},
   {version: '1.6.11', date: '23 décembre 2026', changes: ['Case de publication étudiante cochée automatiquement lorsqu’une entreprise passe au statut Retenu.']},
   {version: '1.6.10', date: '20 décembre 2026', changes: ['Filtres pour repérer les fiches sans téléphone, courriel ou site web.']},
   {version: '1.6.9', date: '17 décembre 2026', changes: ['Import groupé des coordonnées et de l’adresse avec aperçu des sources.']},
