@@ -143,3 +143,31 @@ if (openTracking) openTracking.onclick = () => {
   byId('student-tracking').scrollIntoView({block:'start'});
 };
 renderTracking();
+
+function renderApplicationDraft(company){
+  const section=document.createElement('details');
+  section.innerHTML='<summary>Préparer ma candidature</summary><label>Dates du stage <input type="text" placeholder="Du … au …"></label><label>Brouillon de mail <textarea rows="9"></textarea></label><button type="button">Copier le brouillon</button><p role="status"></p>';
+  const dates=section.querySelector('input'), draft=section.querySelector('textarea');
+  const message=section.querySelector('p');
+  let previousDraft='';
+  function updateDraft(){
+    if(draft.value!==previousDraft)return;
+    const period=dates.value.trim()||'[dates du stage]';
+    previousDraft=[
+      'Objet : Candidature pour un stage de BTS AMCR',
+      '', 'Bonjour,', '',
+      'Je suis en première année de BTS Architectures en métal : conception et réalisation et je recherche un stage de huit semaines pour la période suivante : '+period+'.',
+      '', 'Je souhaiterais effectuer ce stage chez '+company.name+' pour découvrir vos activités et participer aux missions que vous pourriez me confier.',
+      '', 'Je peux vous transmettre mon CV et je reste à votre disposition pour échanger.',
+      '', 'Cordialement,', '[Prénom et nom]', '[Téléphone]'
+    ].join('\n');
+    draft.value=previousDraft;
+  }
+  dates.oninput=updateDraft;
+  updateDraft();
+  section.querySelector('button').onclick=async()=>{
+    try{await navigator.clipboard.writeText(draft.value);message.textContent='Brouillon copié. Après l’envoi, tu peux noter ta démarche dans « Ma prospection ».';}
+    catch{draft.focus();draft.select();message.textContent='Le texte est sélectionné. Copie-le avec ton navigateur.';}
+  };
+  byId('company-dialog-body').append(section);
+}
