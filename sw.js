@@ -30,3 +30,7 @@ self.addEventListener('fetch', event => {
     }
   })());
 });
+
+self.addEventListener('message',event=>{
+  if(event.data?.type==='AMCR_GET_VERSION')event.source?.postMessage({type:'AMCR_VERSION',release:globalThis.AMCR_RELEASES[0]});
+});
