@@ -74,7 +74,8 @@
 <div id="watch-diagnostics"></div>
 <div id="watch-results"></div>
 </details>
-<p id="sync-info" role="status" class="meta">Chargement de l’annuaire…</p><form class="filters" id="filters"><label>Entreprise, commune ou code postal<input id="query" type="search" placeholder="Annecy, 74000…"></label><label>Département ou canton<select id="area"></select></label><label>Activité<select id="family"></select></label><label>Mission<select id="mission"><option value="">Toutes</option><option value="be">Bureau d’études</option><option value="work">Atelier / pose</option></select></label><label>Statut<select id="status"><option value="">Tous</option><option selected>Retenu</option><option>À confirmer</option></select></label><button type="reset">Réinitialiser</button></form>
+<section class="panel opportunities" id="app-update" aria-label="Mise à jour de l’application" hidden><h2 id="app-update-title"></h2><ul id="app-update-changes"></ul><button id="app-update-reload" type="button" hidden>Actualiser l’application</button> <button id="app-update-dismiss" type="button">Masquer</button></section>
+<p id="sync-info" role="status" class="meta">Chargement de l’annuaire…</p><form class="filters" id="filters"><label>Entreprise, commune ou code postal<input id="query" type="search" placeholder="Annecy, 74000…"></label><label>Département ou canton<select id="area"></select></label><label>Activité<select id="family"></select></label><label>Mission<select id="mission"><option value="">Toutes</option><option value="be">Bureau d’études</option><option value="work">Atelier / pose</option></select></label><label>Moyen de contact<select id="student-contact-filter"><option value="">Tous</option><option value="either">Téléphone ou courriel</option><option value="phone">Téléphone</option><option value="email">Courriel</option></select></label><label>Stage de 8 semaines<select id="student-duration-filter"><option value="">Toutes les fiches</option><option value="confirmed">Accueil possible</option><option value="unknown">À confirmer</option></select></label><label>Statut<select id="status"><option value="">Tous</option><option selected>Retenu</option><option>À confirmer</option></select></label><button type="reset">Réinitialiser</button></form>
 <div class="layout"><section class="panel map" aria-label="Carte interactive des établissements"><canvas id="canvas" width="840" height="580" tabindex="0" aria-label="Carte. Utilisez les flèches pour vous déplacer, plus et moins pour zoomer, ou la liste des résultats pour ouvrir une fiche."></canvas><div class="tools"><button id="regional">Alpes du Nord</button><button id="fit">Cadrer les résultats</button><label>Fond <select id="basemap"><option value="topo">OpenTopoMap · randonnée</option><option value="offline">Contours · hors connexion</option></select></label></div><p class="map-credit">Pincez la carte avec deux doigts ou utilisez la molette. À fort zoom, touchez un nom pour ouvrir la mini-fiche.</p><p class="map-credit" id="credit"></p><div class="legend"><div class="legend-items" id="activity-legend"></div><div class="legend-shapes">● Adresse géocodée &nbsp; ◆ Commune ou code postal · position approximative</div></div></section>
 <section class="panel results"><div class="detail" id="detail" hidden></div><h2 id="count" aria-live="polite"></h2><p id="subset" class="meta" hidden></p><div id="list" class="list"></div></section></div>
 <footer>Annuaire issu du classeur Stages BTS AMCR. Les coordonnées du classeur peuvent évoluer. Les fiches de l’annuaire indiquent des pistes de candidature. Consultez la rubrique des annonces pour les stages publiés. Fond simplifié · IGN Admin Express. Localisation · IGN / BAN et swisstopo.</footer>
@@ -191,10 +192,19 @@ function moveBy(dx,dy){
  center=[((center[0]-dx/px+540)%360+360)%360-180,
   Math.max(-82,Math.min(82,latitude(mercator(center[1])+dy/px)))];
 }
+function matchesStudentFilters(company, contact, duration){
+ const phone=contactValues(company.phone).length>0;
+ const email=contactValues(company.email).length>0;
+ const reachable=!contact||(contact==='either'&&(phone||email))||(contact==='phone'&&phone)||(contact==='email'&&email);
+ const fits=!duration||(duration==='confirmed'&&company.stage_duration==='Possible')||
+  (duration==='unknown'&&(!company.stage_duration||company.stage_duration==='À confirmer'));
+ return reachable&&fits;
+}
 function getMatches(){
  const query=byId('query').value;
  const area=byId('area').value,family=byId('family').value,mission=byId('mission').value,status=byId('status').value;
- return sorted.filter(c=>matchesSearch(query,c.name,c.city,c.cp)&&
+ const contact=byId('student-contact-filter').value,duration=byId('student-duration-filter').value;
+ return sorted.filter(c=>matchesStudentFilters(c,contact,duration)&&matchesSearch(query,c.name,c.city,c.cp)&&
   (!area||c.area===area)&&(!family||c.family===family)&&(!mission||c[mission])&&(!status||c.status===status));
 }
 function action(label,url,primary=false){
@@ -237,6 +247,7 @@ function showCompanyDialog(company){
  byId('company-dialog-body').innerHTML=`<h2 id="company-dialog-title">${text(company.name)}</h2><dl>${fields.join('')}</dl>
  <p class="meta">${text(company.precision||'À localiser')}${!company.address&&company.precision!=='Adresse géocodée'?' · Confirmer l’adresse avant de partir.':''}</p>
  <div class="links">${directionsFor(company)}${company.source?action('Voir la source',company.source):''}</div>`;
+ if(typeof renderApplicationDraft==='function')renderApplicationDraft(company);
  renderStudentCompany(company);
  byId('company-dialog').showModal();
 }
@@ -659,7 +670,44 @@ window.addEventListener('appinstalled',()=>{
  refreshInstallControls();
 });
 refreshInstallControls();
-if('serviceWorker'  in navigator&&/^https?:$/.test(location.protocol)){
- window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
+function showAppUpdate(release, available){
+ if(!release?.version||!Array.isArray(release.changes))return;
+ byId('app-update-title').textContent=(available?'Mise à jour disponible · ':'Nouveautés · ')+release.version;
+ byId('app-update-changes').replaceChildren(...release.changes.map(description=>{
+  const item=document.createElement('li');item.textContent=description;return item;
+ }));
+ byId('app-update').hidden=false;
+ byId('app-update-reload').hidden=!available;
+ byId('app-update-dismiss').onclick=()=>{
+  byId('app-update').hidden=true;
+  dismissedAppVersion=release.version;
+  try{localStorage.setItem('amcr-seen-version',available?releases[0].version:release.version);}catch{}
+ };
+}
+let dismissedAppVersion;
+try{
+ if(releases?.[0]&&localStorage.getItem('amcr-seen-version')!==releases[0].version)showAppUpdate(releases[0],false);
+}catch{}
+byId('app-update-reload').onclick=()=>location.reload();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+ const workers=navigator.serviceWorker;
+ const askVersion=()=>workers.controller?.postMessage({type:'AMCR_GET_VERSION'});
+ workers.addEventListener('message',event=>{
+  const release=event.data?.release;
+  if(event.source!==workers.controller||event.data?.type!=='AMCR_VERSION'||!release?.version)return;
+  const current=releases?.[0]?.version;
+  const newer=typeof current==='string'&&release.version.localeCompare(current,undefined,{numeric:true})>0;
+  if(newer&&release.version!==dismissedAppVersion)showAppUpdate(release,true);
+ });
+ workers.addEventListener('controllerchange',askVersion);
+ window.addEventListener('load',async()=>{
+  try{
+   const registration=await workers.register('./sw.js',{updateViaCache:'none'});
+   const check=()=>{askVersion();registration.update().catch(()=>{});};
+   window.addEventListener('focus',check);
+   window.setInterval(()=>{if(!document.hidden)check();},300000);
+   check();
+  }catch(error){console.warn(error);}
+ });
 }
 </script><script src="./student.js"></script><script src="./admin.js"></script><script src="./watch.js"></script></body></html>
